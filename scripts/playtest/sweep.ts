@@ -29,7 +29,7 @@ import { playLevel, type Result } from '../../src/game/scoring';
 import { levelFiles } from '../../src/levels';
 import { MAX_GREEN, MAX_PHASES, MIN_GREEN } from '../../src/road/layout';
 import { buildNetwork, type Junction } from '../../src/road/network';
-import { defaultPhases, goesStraight, movementOf } from '../../src/road/signals';
+import { clashes, defaultPhases, goesStraight, movementOf } from '../../src/road/signals';
 import { randomFrom } from '../../src/sim/random';
 
 interface Entry {
@@ -126,7 +126,7 @@ function random(count: number): Entry[] {
       const phases = Array.from({ length: 2 + Math.floor(next() * 3) }, () => {
         const go: string[] = [];
         for (const m of all.map((m) => [next(), m] as const).sort((a, b) => a[0] - b[0]).map(([, m]) => m)) {
-          if (next() < chance && phaseProblems(j, [{ seconds: MIN_GREEN, go: [...go, m] }], (r) => r).every((p) => !p.includes('straight across'))) go.push(m);
+          if (next() < chance && clashes(j, [...go, m]).length === 0) go.push(m);
         }
         return { seconds: some(everyFive.slice(0, 11)), go };
       });
