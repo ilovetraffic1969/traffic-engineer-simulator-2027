@@ -13,10 +13,10 @@
   "costs": { "addStopSign": 1000, "removeStopSign": 500, "lights": 125000, "extraPhase": 15000 },
   "goals": {
     "first": "safety",
-    "delay": 15,
+    "delay": 8,
     "roadDelay": 40,
     "nearMisses": 4,
-    "great": { "delay": 7 }
+    "great": { "delay": 6 }
   },
   "hints": {
     "gridlock": "Everything has locked up. Somebody has to go first.",

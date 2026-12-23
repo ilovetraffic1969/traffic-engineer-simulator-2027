@@ -47,7 +47,9 @@ export class Builder {
   readonly over = el('div', { class: 'over' });
   /** What the tips are pointing at. A menu or a drag points elsewhere for a while. */
   private hinted: Hit | undefined;
-  private menu: { hit: Hit; box: HTMLElement } | undefined;
+  /** `holds` means the lights stopped only for this menu, and run on when it closes. */
+  private menu: { hit: Hit; box: HTMLElement; holds: boolean; size: string } | undefined;
+  private cancelDrag: (() => void) | undefined;
   private timeline: Timeline | undefined;
   private sayTimer = 0;
 
@@ -62,6 +64,10 @@ export class Builder {
   ) {
     view.onTap = (hit) => (hit && hit.leg !== this.menu?.hit.leg ? this.openMenu(hit) : hit && !this.menu ? this.openMenu(hit) : this.closeMenu());
     view.onStroke = (from, to, junction) => this.drawTurn(from, to, junction);
+  }
+
+  /** Puts the player's design on the roads. Call once, when everything is ready. */
+  start(): void {
     this.apply();
   }
 
@@ -74,6 +80,7 @@ export class Builder {
   tick(): void {
     const { lights } = this.junction;
     if (lights) this.timeline?.tick(lights, this.now);
+    if (this.menu && this.menu.size !== this.size) this.place();
   }
 
   problems(): string[] {
@@ -84,6 +91,7 @@ export class Builder {
   }
 
   close(): void {
+    this.cancelDrag?.();
     this.view.onTap = undefined;
     this.view.onStroke = undefined;
     clearTimeout(this.sayTimer);
@@ -142,6 +150,7 @@ export class Builder {
   private setTurns(j: Junction, ids: string[], on: boolean): void {
     const control = this.control(j) as Lights;
     const index = this.holdHere(j);
+    this.say('');
     const phase = control.phases[index]!;
     const rest = phase.go.filter((m) => !ids.includes(m));
     const clash = on ? clashes(j, [...rest, ...ids])[0] : undefined;
@@ -192,6 +201,7 @@ export class Builder {
 
   /** Builds the controls again, keeping the keyboard's place in them. */
   private render(): void {
+    this.cancelDrag?.();
     const keep = [this.root, this.over].find((r) => r.contains(document.activeElement));
     const key = keep && (document.activeElement as HTMLElement).dataset.key;
     const j = this.junction;
@@ -215,10 +225,12 @@ export class Builder {
   /** Something to pick up and drop on the map. */
   private tool(label: string, price: string, icon: () => SVGSVGElement, drop: (hit: Hit) => void): HTMLElement {
     let ghost: HTMLElement | undefined;
+    let finger = 0;
     const put = (e: PointerEvent): void => void (ghost!.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`);
     const end = (): void => {
       ghost?.remove();
       ghost = undefined;
+      this.cancelDrag = undefined;
       this.view.glow = this.hinted;
     };
     const chip = el(
@@ -229,23 +241,26 @@ export class Builder {
         'data-key': label,
         onpointerdown: (e) => {
           const p = e as PointerEvent;
-          chip.setPointerCapture(p.pointerId);
-          this.closeMenu();
+          if (this.cancelDrag) return;
+          finger = p.pointerId;
+          this.cancelDrag = end;
+          chip.setPointerCapture(finger);
           ghost = el('div', { class: 'ghost' }, icon());
           document.body.append(ghost);
           put(p);
         },
         onpointermove: (e) => {
-          if (!ghost) return;
           const p = e as PointerEvent;
+          if (!ghost || p.pointerId !== finger) return;
           put(p);
           this.view.glow = this.view.hitAt(p.clientX, p.clientY);
         },
         onpointerup: (e) => {
-          if (!ghost) return;
           const p = e as PointerEvent;
+          if (!ghost || p.pointerId !== finger) return;
           const hit = this.view.hitAt(p.clientX, p.clientY);
           end();
+          this.closeMenu();
           if (hit) drop(hit);
           else this.say(`Drag the ${label.toLowerCase()} onto the map, or tap a road for its menu.`);
         },
@@ -267,8 +282,8 @@ export class Builder {
       phases,
       held,
       (i) => {
-        lights().hold(held === i ? undefined : i, this.now);
         this.closeMenu();
+        lights().hold(held === i ? undefined : i, this.now);
         this.render();
       },
       () => {
@@ -277,6 +292,8 @@ export class Builder {
         this.changed();
         const total = this.root.querySelector('.total');
         if (total) total.textContent = this.total(phases);
+        const seconds = this.root.querySelector('.seconds');
+        if (seconds && held !== undefined) seconds.textContent = `${phases[held]!.seconds} s`;
       },
     );
     if (held === undefined) {
@@ -313,14 +330,14 @@ export class Builder {
         button(
           'Let it run',
           () => {
-            lights().hold(undefined, this.now);
             this.closeMenu();
+            lights().hold(undefined, this.now);
             this.render();
           },
           { class: 'main', 'data-key': 'release' },
         ),
       ),
-      el('p', { class: 'soft' }, `Holding phase ${held + 1}. Draw a line from road to road to let that turn go.`),
+      el('p', { class: 'soft' }, `Holding phase ${held + 1}. Draw a line from road to road to let that turn go, or to stop it.`),
     ];
   }
 
@@ -335,16 +352,24 @@ export class Builder {
     if (hit.leg && hit.leg.arriving.length === 0) return this.say('No cars come in on this road.');
     this.lastTouched = hit.junction;
     this.say('');
-    this.menu = { hit, box: el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Change this road' }) };
+    const holds = !!hit.leg && this.control(hit.junction).kind === 'lights' && this.heldPhase(hit.junction) === undefined;
+    if (holds) this.holdHere(hit.junction);
+    this.menu = { hit, holds, size: '', box: el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Change this road' }) };
     this.over.append(this.menu.box);
     this.view.glow = hit;
     this.render();
   }
 
   closeMenu(): void {
-    this.menu?.box.remove();
+    const { menu } = this;
     this.menu = undefined;
     this.view.glow = this.hinted;
+    if (!menu) return;
+    menu.box.remove();
+    const { lights } = menu.hit.junction;
+    if (!menu.holds || !(lights instanceof LiveSignals)) return;
+    lights.hold(undefined, this.now);
+    this.render();
   }
 
   private fillMenu(): void {
@@ -369,7 +394,7 @@ export class Builder {
       ...(leg ? (control.kind === 'lights' ? this.lightChoices(j, leg, control) : this.signChoices(j, leg, control)) : [this.junctionNote(j)]),
       ...(swap ? [swap] : []),
     );
-    this.place(hit, box);
+    this.place();
   }
 
   private roadTitle(j: Junction, leg: Leg): HTMLElement {
@@ -432,7 +457,9 @@ export class Builder {
   }
 
   /** Beside the road it is about, but always fully on the map. */
-  private place(hit: Hit, box: HTMLElement): void {
+  private place(): void {
+    const { hit, box } = this.menu!;
+    this.menu!.size = this.size;
     const at = this.view.placeOf(hit);
     const middle = this.view.placeOf({ junction: hit.junction });
     const { clientWidth: width, clientHeight: height } = this.over;
@@ -446,6 +473,10 @@ export class Builder {
     const y = fits ? at.y - box.offsetHeight / 2 : below ? at.y - gap - box.offsetHeight : at.y + gap;
     box.style.left = `${left}px`;
     box.style.top = `${Math.max(8, Math.min(height - box.offsetHeight - 8, y))}px`;
+  }
+
+  private get size(): string {
+    return `${this.over.clientWidth}x${this.over.clientHeight}`;
   }
 
   /** A short message over the map. It goes away by itself. */

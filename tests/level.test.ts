@@ -78,7 +78,7 @@ describe('the first level', () => {
   });
 
   it('finds stopping everyone safe but slow', () => {
-    expect(sign('mill-north', 'mill-south', 'canal-east', 'canal-west')).toBe(2);
+    expect(sign('mill-north', 'mill-south', 'canal-east', 'canal-west')).toBe(1);
     expect(sign('canal-east', 'canal-west')).toBeLessThan(3);
     expect(sign('mill-north')).toBe(0);
   });
@@ -145,6 +145,10 @@ describe('scoring', () => {
     const r = playLevel(level, lights(90, 10));
     expect(r.met.roadDelay).toBe(false);
     expect(r.stars).toBe(0);
+  });
+
+  it('gives something for every sensible move of the divider', () => {
+    for (const [g, e] of [[35, 25], [40, 20], [45, 15], [50, 10]] as const) expect(playLevel(level, lights(g, e)).stars).toBeGreaterThanOrEqual(2);
   });
 
   it('changes smoothly around a good design', () => {

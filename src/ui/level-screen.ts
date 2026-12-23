@@ -113,9 +113,8 @@ export function levelScreen(root: HTMLElement, level: Level, leave: () => void, 
       coach?.update();
     };
     builder = new Builder(level, network, view, name, state, () => player.sim!, changed);
-    changed();
-
     map.replaceChildren(canvas, waiting, builder.over);
+    builder.start();
     panel.replaceChildren(
       el('div', { class: 'scroll' }, builder.root, playControls(SPEEDS.slice(0, 3), button('Clear traffic', restart))),
       problems,
@@ -144,7 +143,8 @@ export function levelScreen(root: HTMLElement, level: Level, leave: () => void, 
     };
 
     // The tips are for the first visit. They stay away once a star is earned.
-    if (!coach && level.coach.length > 0 && savedStars(level.id) === 0) {
+    if (savedStars(level.id) > 0) coach = undefined;
+    else if (!coach && level.coach.length > 0) {
       coach = new Coach(
         level.coach,
         () => state.design,

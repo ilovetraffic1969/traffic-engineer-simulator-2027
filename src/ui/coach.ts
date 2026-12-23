@@ -12,39 +12,38 @@ function isDone(task: Task, design: Design): boolean {
 /** Shows a level's tips one at a time, moving on when each has been done. */
 export class Coach {
   readonly root = el('div', { class: 'coach', role: 'status' });
-  private at = 0;
+  /** Tips the player has read and moved on from. */
+  private readonly read = new Set<Tip>();
 
   constructor(
     private readonly tips: readonly Tip[],
     private readonly design: () => Design,
     /** Points at something, or at nothing. */
     private readonly point: (show: string | undefined) => void,
-  ) {
-    this.update();
-  }
+  ) {}
 
-  /** Call when the design changes. */
+  /** Call when the design changes. Undoing a step brings its tip back. */
   update(): void {
-    let tip = this.tips[this.at];
-    while (tip?.until && isDone(tip.until, this.design())) tip = this.tips[++this.at];
+    const tip = this.tips.find((t) => !this.read.has(t) && !(t.until && isDone(t.until, this.design())));
     this.root.hidden = !tip;
     this.point(tip?.show);
     if (!tip) return;
-    const last = this.at === this.tips.length - 1;
+    const at = this.tips.indexOf(tip);
+    const last = at === this.tips.length - 1;
     this.root.replaceChildren(
       el('p', {}, tip.say),
       el(
         'div',
         { class: 'coach-actions' },
-        el('small', {}, `${this.at + 1} of ${this.tips.length}`),
-        !last && button('Skip tips', () => this.jump(this.tips.length), { class: 'plain' }),
-        !tip.until && button(last ? 'Got it' : 'Next', () => this.jump(this.at + 1), { class: 'main' }),
+        el('small', {}, `${at + 1} of ${this.tips.length}`),
+        !last && button('Skip tips', () => this.done(...this.tips), { class: 'plain' }),
+        !tip.until && button(last ? 'Got it' : 'Next', () => this.done(tip), { class: 'main' }),
       ),
     );
   }
 
-  private jump(to: number): void {
-    this.at = to;
+  private done(...tips: Tip[]): void {
+    for (const t of tips) this.read.add(t);
     this.update();
   }
 }

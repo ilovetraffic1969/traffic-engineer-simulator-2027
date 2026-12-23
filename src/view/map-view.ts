@@ -57,11 +57,7 @@ export class MapView {
     canvas.addEventListener('pointercancel', () => (this.stroke = undefined));
     // Taps wait for the click that ends them. Acting sooner could put a menu
     // under the finger, and the click would then press whatever is there.
-    canvas.addEventListener('click', () => {
-      const tap = this.tapped;
-      this.tapped = undefined;
-      if (tap) this.onTap?.(tap.hit);
-    });
+    canvas.addEventListener('click', () => this.tap());
   }
 
   close(): void {
@@ -157,10 +153,18 @@ export class MapView {
     this.stroke = undefined;
     if (!stroke.moved) {
       this.tapped = { hit: stroke.from };
+      // Some browsers skip the click after a slightly wobbly tap.
+      setTimeout(() => this.tap(), 120);
       return;
     }
     const { from, to } = stroke;
     if (from?.leg && to?.leg && from.leg !== to.leg && from.junction === to.junction) this.onStroke?.(from.leg, to.leg, from.junction);
+  }
+
+  private tap(): void {
+    const { tapped } = this;
+    this.tapped = undefined;
+    if (tapped) this.onTap?.(tapped.hit);
   }
 
   private point(e: PointerEvent): Vec {

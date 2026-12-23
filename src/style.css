@@ -815,3 +815,15 @@ td:last-child {
     gap: 0;
   }
 }
+
+/* A phone on its side: six phases still have to fit. */
+@media (max-height: 500px) {
+  .phase {
+    min-width: 34px;
+  }
+
+  .phase svg {
+    width: 30px;
+    height: 30px;
+  }
+}

@@ -18,8 +18,8 @@
     "extraPhase": 15000
   },
   "goals": {
-    "delay": 25,
-    "roadDelay": 80,
+    "delay": 29,
+    "roadDelay": 85,
     "nearMisses": 15,
     "great": { "delay": 19 }
   },

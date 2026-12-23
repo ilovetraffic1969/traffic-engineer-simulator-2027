@@ -15,6 +15,7 @@ export function drawHonks(ctx: CanvasRenderingContext2D, cars: readonly Car[], s
   ctx.font = `800 ${size}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  const taken: { x: number; y: number; w: number }[] = [];
   for (const car of cars) {
     const still = (step - car.movedAt) * STEP_SECONDS;
     if (still < PATIENCE) continue;
@@ -24,6 +25,9 @@ export function drawHonks(ctx: CanvasRenderingContext2D, cars: readonly Car[], s
     const word = WORDS[car.id % WORDS.length]!;
     const w = ctx.measureText(word).width + size;
     const y = front.y - size * (1.6 + 0.4 * Math.min(1, beat * 4));
+    // One at a time in each spot, or nobody can be read.
+    if (taken.some((t) => Math.abs(t.x - front.x) < (t.w + w) / 2 && Math.abs(t.y - y) < size * 2.4)) continue;
+    taken.push({ x: front.x, y, w });
     ctx.fillStyle = colors.bubble;
     ctx.beginPath();
     ctx.roundRect(front.x - w / 2, y - size * 0.8, w, size * 1.6, size * 0.6);
