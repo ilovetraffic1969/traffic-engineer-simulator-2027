@@ -1,0 +1,27 @@
+{
+  "id": "three-way",
+  "name": "Three-way fork",
+  "seed": 3,
+  "nodes": [
+    { "id": "center", "xFt": 0, "yFt": 0 },
+    { "id": "north", "from": "center", "bearing": 10, "distanceFt": 320 },
+    { "id": "southeast", "from": "center", "bearing": 130, "distanceFt": 360 },
+    { "id": "southwest", "from": "center", "bearing": 215, "distanceFt": 360 }
+  ],
+  "roads": [
+    { "id": "north-road", "name": "Hill Rd", "from": "center", "to": "north", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "southeast-road", "name": "Mill Rd", "from": "center", "to": "southeast", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "southwest-road", "name": "Lake Rd", "from": "center", "to": "southwest", "speedMph": 30, "forward": 1, "backward": 1 }
+  ],
+  "stops": [
+    { "at": "center", "roads": "all" }
+  ],
+  "traffic": [
+    { "from": "north", "to": "southeast", "perHour": 110 },
+    { "from": "north", "to": "southwest", "perHour": 110 },
+    { "from": "southeast", "to": "north", "perHour": 110 },
+    { "from": "southeast", "to": "southwest", "perHour": 110 },
+    { "from": "southwest", "to": "north", "perHour": 110 },
+    { "from": "southwest", "to": "southeast", "perHour": 110 }
+  ]
+}

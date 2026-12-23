@@ -1,0 +1,45 @@
+{
+  "id": "five-way-odd",
+  "name": "Funny-looking five-way",
+  "seed": 55,
+  "nodes": [
+    { "id": "center", "xFt": 0, "yFt": 0 },
+    { "id": "north", "from": "center", "bearing": 350, "distanceFt": 320 },
+    { "id": "northeast", "from": "center", "bearing": 25, "distanceFt": 340 },
+    { "id": "east", "from": "center", "bearing": 88, "distanceFt": 380 },
+    { "id": "south", "from": "center", "bearing": 200, "distanceFt": 320 },
+    { "id": "west", "from": "center", "bearing": 283, "distanceFt": 380 }
+  ],
+  "roads": [
+    { "id": "north-road", "name": "Crumb St", "from": "center", "to": "north", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "northeast-road", "name": "Fork Rd", "from": "center", "to": "northeast", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "east-road", "name": "Gravy Ln", "from": "center", "to": "east", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "south-road", "name": "Spoon St", "from": "center", "to": "south", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "west-road", "name": "Pie Ave", "from": "center", "to": "west", "speedMph": 30, "forward": 1, "backward": 1 }
+  ],
+  "stops": [
+    { "at": "center", "roads": "all" }
+  ],
+  "traffic": [
+    { "from": "north", "to": "northeast", "perHour": 32 },
+    { "from": "north", "to": "east", "perHour": 32 },
+    { "from": "north", "to": "south", "perHour": 32 },
+    { "from": "north", "to": "west", "perHour": 32 },
+    { "from": "northeast", "to": "north", "perHour": 32 },
+    { "from": "northeast", "to": "east", "perHour": 32 },
+    { "from": "northeast", "to": "south", "perHour": 32 },
+    { "from": "northeast", "to": "west", "perHour": 32 },
+    { "from": "east", "to": "north", "perHour": 32 },
+    { "from": "east", "to": "northeast", "perHour": 32 },
+    { "from": "east", "to": "south", "perHour": 32 },
+    { "from": "east", "to": "west", "perHour": 32 },
+    { "from": "south", "to": "north", "perHour": 32 },
+    { "from": "south", "to": "northeast", "perHour": 32 },
+    { "from": "south", "to": "east", "perHour": 32 },
+    { "from": "south", "to": "west", "perHour": 32 },
+    { "from": "west", "to": "north", "perHour": 32 },
+    { "from": "west", "to": "northeast", "perHour": 32 },
+    { "from": "west", "to": "east", "perHour": 32 },
+    { "from": "west", "to": "south", "perHour": 32 }
+  ]
+}

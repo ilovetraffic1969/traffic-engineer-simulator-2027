@@ -78,8 +78,8 @@ Six legs at 0, 90, 124, 180, 270 and 305 degrees. They need no special handling:
 - At a stop sign, a car stops fully, then goes in the order cars stopped. Cars
   whose paths do not conflict go at the same time.
 - A car on a road without a stop sign has priority. Stopped cars wait for a gap.
-- Between two cars that both have priority, the one making the sharper turn
-  gives way. If the turns are alike, the first to arrive goes.
+- Between two cars that both have priority, straight on goes before a right turn,
+  and a right turn before a left. If they are alike, the first to arrive goes.
 - No car enters unless there is room for it on the far side.
 - Each car that enters gives way to the conflicting cars that entered before it.
   That order can never form a loop, so a junction cannot lock up from the inside.

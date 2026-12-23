@@ -1,0 +1,35 @@
+{
+  "id": "four-way",
+  "name": "Crooked four-way",
+  "seed": 4,
+  "nodes": [
+    { "id": "center", "xFt": 0, "yFt": 0 },
+    { "id": "north", "from": "center", "bearing": 15, "distanceFt": 320 },
+    { "id": "east", "from": "center", "bearing": 80, "distanceFt": 380 },
+    { "id": "south", "from": "center", "bearing": 170, "distanceFt": 320 },
+    { "id": "west", "from": "center", "bearing": 262, "distanceFt": 380 }
+  ],
+  "roads": [
+    { "id": "north-road", "name": "Oak St", "from": "center", "to": "north", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "east-road", "name": "Main St", "from": "center", "to": "east", "speedMph": 30, "forward": 2, "backward": 2 },
+    { "id": "south-road", "name": "Elm St", "from": "center", "to": "south", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "west-road", "name": "Main St", "from": "center", "to": "west", "speedMph": 30, "forward": 2, "backward": 2 }
+  ],
+  "stops": [
+    { "at": "center", "roads": ["north-road", "south-road"] }
+  ],
+  "traffic": [
+    { "from": "north", "to": "east", "perHour": 55 },
+    { "from": "north", "to": "south", "perHour": 55 },
+    { "from": "north", "to": "west", "perHour": 55 },
+    { "from": "east", "to": "north", "perHour": 55 },
+    { "from": "east", "to": "south", "perHour": 55 },
+    { "from": "east", "to": "west", "perHour": 260 },
+    { "from": "south", "to": "north", "perHour": 55 },
+    { "from": "south", "to": "east", "perHour": 55 },
+    { "from": "south", "to": "west", "perHour": 55 },
+    { "from": "west", "to": "north", "perHour": 55 },
+    { "from": "west", "to": "east", "perHour": 260 },
+    { "from": "west", "to": "south", "perHour": 55 }
+  ]
+}

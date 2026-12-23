@@ -1,0 +1,57 @@
+{
+  "id": "six-way",
+  "name": "Abbottville six-way",
+  "seed": 6,
+  "nodes": [
+    { "id": "center", "xFt": 0, "yFt": 0 },
+    { "id": "n60-north", "from": "center", "bearing": 0, "distanceFt": 330 },
+    { "id": "center-east", "from": "center", "bearing": 90, "distanceFt": 420 },
+    { "id": "lisbon-southeast", "from": "center", "bearing": 124, "distanceFt": 420 },
+    { "id": "n60-south", "from": "center", "bearing": 180, "distanceFt": 330 },
+    { "id": "center-west", "from": "center", "bearing": 270, "distanceFt": 420 },
+    { "id": "lisbon-northwest", "from": "center", "bearing": 305, "distanceFt": 420 }
+  ],
+  "roads": [
+    { "id": "n60-north-road", "name": "N 60th St", "from": "center", "to": "n60-north", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "center-east-road", "name": "W Center St", "from": "center", "to": "center-east", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "lisbon-southeast-road", "name": "W Lisbon Ave", "from": "center", "to": "lisbon-southeast", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "n60-south-road", "name": "N 60th St", "from": "center", "to": "n60-south", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "center-west-road", "name": "W Center St", "from": "center", "to": "center-west", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "lisbon-northwest-road", "name": "W Lisbon Ave", "from": "center", "to": "lisbon-northwest", "speedMph": 30, "forward": 1, "backward": 1 }
+  ],
+  "stops": [
+    { "at": "center", "roads": "all" }
+  ],
+  "traffic": [
+    { "from": "n60-north", "to": "center-east", "perHour": 20 },
+    { "from": "n60-north", "to": "lisbon-southeast", "perHour": 20 },
+    { "from": "n60-north", "to": "n60-south", "perHour": 20 },
+    { "from": "n60-north", "to": "center-west", "perHour": 20 },
+    { "from": "n60-north", "to": "lisbon-northwest", "perHour": 20 },
+    { "from": "center-east", "to": "n60-north", "perHour": 20 },
+    { "from": "center-east", "to": "lisbon-southeast", "perHour": 20 },
+    { "from": "center-east", "to": "n60-south", "perHour": 20 },
+    { "from": "center-east", "to": "center-west", "perHour": 20 },
+    { "from": "center-east", "to": "lisbon-northwest", "perHour": 20 },
+    { "from": "lisbon-southeast", "to": "n60-north", "perHour": 20 },
+    { "from": "lisbon-southeast", "to": "center-east", "perHour": 20 },
+    { "from": "lisbon-southeast", "to": "n60-south", "perHour": 20 },
+    { "from": "lisbon-southeast", "to": "center-west", "perHour": 20 },
+    { "from": "lisbon-southeast", "to": "lisbon-northwest", "perHour": 20 },
+    { "from": "n60-south", "to": "n60-north", "perHour": 20 },
+    { "from": "n60-south", "to": "center-east", "perHour": 20 },
+    { "from": "n60-south", "to": "lisbon-southeast", "perHour": 20 },
+    { "from": "n60-south", "to": "center-west", "perHour": 20 },
+    { "from": "n60-south", "to": "lisbon-northwest", "perHour": 20 },
+    { "from": "center-west", "to": "n60-north", "perHour": 20 },
+    { "from": "center-west", "to": "center-east", "perHour": 20 },
+    { "from": "center-west", "to": "lisbon-southeast", "perHour": 20 },
+    { "from": "center-west", "to": "n60-south", "perHour": 20 },
+    { "from": "center-west", "to": "lisbon-northwest", "perHour": 20 },
+    { "from": "lisbon-northwest", "to": "n60-north", "perHour": 20 },
+    { "from": "lisbon-northwest", "to": "center-east", "perHour": 20 },
+    { "from": "lisbon-northwest", "to": "lisbon-southeast", "perHour": 20 },
+    { "from": "lisbon-northwest", "to": "n60-south", "perHour": 20 },
+    { "from": "lisbon-northwest", "to": "center-west", "perHour": 20 }
+  ]
+}

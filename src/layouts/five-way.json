@@ -1,0 +1,45 @@
+{
+  "id": "five-way",
+  "name": "Five-way star",
+  "seed": 5,
+  "nodes": [
+    { "id": "center", "xFt": 0, "yFt": 0 },
+    { "id": "north", "from": "center", "bearing": 0, "distanceFt": 320 },
+    { "id": "east", "from": "center", "bearing": 72, "distanceFt": 370 },
+    { "id": "southeast", "from": "center", "bearing": 144, "distanceFt": 350 },
+    { "id": "southwest", "from": "center", "bearing": 216, "distanceFt": 350 },
+    { "id": "west", "from": "center", "bearing": 288, "distanceFt": 370 }
+  ],
+  "roads": [
+    { "id": "north-road", "name": "First St", "from": "center", "to": "north", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "east-road", "name": "Second St", "from": "center", "to": "east", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "southeast-road", "name": "Third St", "from": "center", "to": "southeast", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "southwest-road", "name": "Fourth St", "from": "center", "to": "southwest", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "west-road", "name": "Fifth St", "from": "center", "to": "west", "speedMph": 30, "forward": 1, "backward": 1 }
+  ],
+  "stops": [
+    { "at": "center", "roads": "all" }
+  ],
+  "traffic": [
+    { "from": "north", "to": "east", "perHour": 35 },
+    { "from": "north", "to": "southeast", "perHour": 35 },
+    { "from": "north", "to": "southwest", "perHour": 35 },
+    { "from": "north", "to": "west", "perHour": 35 },
+    { "from": "east", "to": "north", "perHour": 35 },
+    { "from": "east", "to": "southeast", "perHour": 35 },
+    { "from": "east", "to": "southwest", "perHour": 35 },
+    { "from": "east", "to": "west", "perHour": 35 },
+    { "from": "southeast", "to": "north", "perHour": 35 },
+    { "from": "southeast", "to": "east", "perHour": 35 },
+    { "from": "southeast", "to": "southwest", "perHour": 35 },
+    { "from": "southeast", "to": "west", "perHour": 35 },
+    { "from": "southwest", "to": "north", "perHour": 35 },
+    { "from": "southwest", "to": "east", "perHour": 35 },
+    { "from": "southwest", "to": "southeast", "perHour": 35 },
+    { "from": "southwest", "to": "west", "perHour": 35 },
+    { "from": "west", "to": "north", "perHour": 35 },
+    { "from": "west", "to": "east", "perHour": 35 },
+    { "from": "west", "to": "southeast", "perHour": 35 },
+    { "from": "west", "to": "southwest", "perHour": 35 }
+  ]
+}

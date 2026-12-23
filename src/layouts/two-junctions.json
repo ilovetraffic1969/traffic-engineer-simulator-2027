@@ -1,0 +1,60 @@
+{
+  "id": "two-junctions",
+  "name": "Two close junctions",
+  "seed": 7,
+  "nodes": [
+    { "id": "left", "xFt": -130, "yFt": 0 },
+    { "id": "right", "xFt": 130, "yFt": 40 },
+    { "id": "west", "from": "left", "bearing": 265, "distanceFt": 260 },
+    { "id": "northwest", "from": "left", "bearing": 330, "distanceFt": 320 },
+    { "id": "southwest", "from": "left", "bearing": 205, "distanceFt": 320 },
+    { "id": "northeast", "from": "right", "bearing": 20, "distanceFt": 340 },
+    { "id": "east", "from": "right", "bearing": 95, "distanceFt": 260 },
+    { "id": "southeast", "from": "right", "bearing": 150, "distanceFt": 320 }
+  ],
+  "roads": [
+    { "id": "link", "name": "Short St", "from": "left", "to": "right", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "west-road", "name": "West Rd", "from": "left", "to": "west", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "northwest-road", "name": "Birch St", "from": "left", "to": "northwest", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "southwest-road", "name": "Ash St", "from": "left", "to": "southwest", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "northeast-road", "name": "Cedar St", "from": "right", "to": "northeast", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "east-road", "name": "East Rd", "from": "right", "to": "east", "speedMph": 30, "forward": 1, "backward": 1 },
+    { "id": "southeast-road", "name": "Pine St", "from": "right", "to": "southeast", "speedMph": 30, "forward": 1, "backward": 1 }
+  ],
+  "stops": [
+    { "at": "left", "roads": "all" },
+    { "at": "right", "roads": "all" }
+  ],
+  "traffic": [
+    { "from": "west", "to": "northwest", "perHour": 16 },
+    { "from": "west", "to": "southwest", "perHour": 16 },
+    { "from": "west", "to": "northeast", "perHour": 16 },
+    { "from": "west", "to": "east", "perHour": 16 },
+    { "from": "west", "to": "southeast", "perHour": 16 },
+    { "from": "northwest", "to": "west", "perHour": 16 },
+    { "from": "northwest", "to": "southwest", "perHour": 16 },
+    { "from": "northwest", "to": "northeast", "perHour": 16 },
+    { "from": "northwest", "to": "east", "perHour": 16 },
+    { "from": "northwest", "to": "southeast", "perHour": 16 },
+    { "from": "southwest", "to": "west", "perHour": 16 },
+    { "from": "southwest", "to": "northwest", "perHour": 16 },
+    { "from": "southwest", "to": "northeast", "perHour": 16 },
+    { "from": "southwest", "to": "east", "perHour": 16 },
+    { "from": "southwest", "to": "southeast", "perHour": 16 },
+    { "from": "northeast", "to": "west", "perHour": 16 },
+    { "from": "northeast", "to": "northwest", "perHour": 16 },
+    { "from": "northeast", "to": "southwest", "perHour": 16 },
+    { "from": "northeast", "to": "east", "perHour": 16 },
+    { "from": "northeast", "to": "southeast", "perHour": 16 },
+    { "from": "east", "to": "west", "perHour": 16 },
+    { "from": "east", "to": "northwest", "perHour": 16 },
+    { "from": "east", "to": "southwest", "perHour": 16 },
+    { "from": "east", "to": "northeast", "perHour": 16 },
+    { "from": "east", "to": "southeast", "perHour": 16 },
+    { "from": "southeast", "to": "west", "perHour": 16 },
+    { "from": "southeast", "to": "northwest", "perHour": 16 },
+    { "from": "southeast", "to": "southwest", "perHour": 16 },
+    { "from": "southeast", "to": "northeast", "perHour": 16 },
+    { "from": "southeast", "to": "east", "perHour": 16 }
+  ]
+}
