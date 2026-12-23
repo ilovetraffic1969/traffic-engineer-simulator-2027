@@ -112,7 +112,8 @@ function nameRoads(ctx: CanvasRenderingContext2D, network: Network, colors: Pale
     const a = road.line[road.line.length - 2]!;
     const b = road.line[road.line.length - 1]!;
     const edge = !network.junctions.some((j) => j.id === road.to);
-    const mid = lerp(a, b, edge ? 0.74 : 0.5);
+    // Close enough to the junction to stay in view on a small screen.
+    const mid = edge ? along(a, unit(sub(b, a)), Math.min(distance(a, b) * 0.6, 38)) : lerp(a, b, 0.5);
     let d = unit(sub(b, a));
     if (ctx.measureText(road.name).width > distance(a, b) * 0.6) continue;
     const lanes = Math.max(road.forward.length, road.backward.length);

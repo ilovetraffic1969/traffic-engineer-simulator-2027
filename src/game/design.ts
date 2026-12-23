@@ -1,6 +1,6 @@
 import { MAX_GREEN, MAX_PHASES, MIN_GREEN, type Layout } from '../road/layout';
 import { buildNetwork, type Junction, type Network } from '../road/network';
-import { clashes, defaultPhases, movementOf, neverGreen, type Phase } from '../road/signals';
+import { clashes, defaultPhases, LiveSignals, movementOf, neverGreen, type Phase } from '../road/signals';
 import type { Costs, Level } from './level';
 
 /** How each junction is controlled. This is what the player changes. */
@@ -32,6 +32,20 @@ export function applyDesign(layout: Layout, design: Design): Network {
     else stops.set(node, new Set(control.stops));
   }
   return buildNetwork({ ...layout, stops, lights });
+}
+
+/**
+ * Changes the signs and lights of a network that has traffic on it. Unlike
+ * `applyDesign`, it accepts lights that are not finished yet.
+ */
+export function applyLive(network: Network, design: Design, now: number): void {
+  for (const junction of network.junctions) {
+    const control = design[junction.id];
+    if (!control) continue;
+    const stops = control.kind === 'stop-signs' ? control.stops : [];
+    for (const leg of junction.legs) leg.mustStop = stops.includes(leg.road.id);
+    junction.lights = control.kind === 'lights' ? new LiveSignals(control.phases, now, junction.lights) : undefined;
+  }
 }
 
 /** What it costs to turn the starting junction into this one. */

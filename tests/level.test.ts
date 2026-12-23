@@ -21,7 +21,7 @@ const lights = (...seconds: number[]): Design => {
 };
 
 const problemsOf = (edit: (data: Record<string, any>) => void): string => {
-  const data = structuredClone(levelFiles[0]) as Record<string, any>;
+  const data = structuredClone(levelFiles[1]) as Record<string, any>;
   edit(data);
   try {
     parseLevel(data);
@@ -39,6 +39,8 @@ describe('level files', () => {
     expect(problemsOf((d) => (d.budgt = 5))).toContain('"budgt", which is not a known setting');
     expect(problemsOf((d) => (d.goals.delay = 'fast'))).toContain('"goals" needs "delay" to be a number');
     expect(problemsOf((d) => (d.tools = ['roundabout']))).toContain('"tools" lists "roundabout"');
+    expect(problemsOf((d) => (d.coach[0].until = 'dance'))).toContain('Tip 1');
+    expect(problemsOf((d) => (d.goals.first = 'speed'))).toContain('"flow" or "safety"');
     expect(problemsOf((d) => (d.goals.great = {}))).toContain('"great" needs "delay", "cost" or both');
     expect(problemsOf((d) => (d.layout.roads[0].to = 'nowhere'))).not.toBe('');
   });
@@ -63,6 +65,22 @@ describe.each(levels)('%s', (_, each) => {
     const start = startingDesign(each.layout);
     expect(isUsable(each, start)).toBe(true);
     expect(costOf(each, start)).toBe(0);
+  });
+});
+
+describe('the first level', () => {
+  const first = levels.find(([, l]) => l.number === 1)![1];
+  const sign = (...stops: string[]) => playLevel(first, { center: { kind: 'stop-signs', stops } }).stars;
+
+  it('earns three stars by following the tips', () => {
+    const roads = first.coach.flatMap((t) => (t.until?.startsWith('stop:') ? [t.until.slice(5)] : []));
+    expect(sign(...roads)).toBe(3);
+  });
+
+  it('finds stopping everyone safe but slow', () => {
+    expect(sign('mill-north', 'mill-south', 'canal-east', 'canal-west')).toBe(2);
+    expect(sign('canal-east', 'canal-west')).toBeLessThan(3);
+    expect(sign('mill-north')).toBe(0);
   });
 });
 

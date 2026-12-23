@@ -39,8 +39,6 @@ export interface Crossing {
   /** Conflicting cars that were cleared first. This one gives way to them. */
   yieldsTo: Crossing[];
   done: boolean;
-  /** What has been seen of each of those, for spotting near misses. */
-  passes: Map<Crossing, { clearedAt?: number; speed?: number; judged?: boolean }>;
 }
 
 export const segmentOf = (car: Car): Segment => car.route.segments[car.part]!;

@@ -17,7 +17,7 @@ function lightFor(leg: Leg, show: Shown): Light {
 }
 
 /** Lamps are told apart by place as well as color: red on top, green below. */
-export function drawLights(ctx: CanvasRenderingContext2D, junction: Junction, show: Shown, colors: Palette): void {
+export function drawLights(ctx: CanvasRenderingContext2D, junction: Junction, show: Shown, allPaths: boolean, colors: Palette): void {
   for (const leg of junction.legs) {
     if (leg.arriving.length === 0) continue;
     const { x, y } = signPost(junction, leg);
@@ -32,10 +32,10 @@ export function drawLights(ctx: CanvasRenderingContext2D, junction: Junction, sh
       ctx.arc(x, y - 1.85 + i * 1.85, 0.8, 0, Math.PI * 2);
       ctx.fill();
     });
-    // If only some turns may go, show which.
+    // Show who may go. While building, always. In a run, only if some may not.
     const exits = leg.arriving.flatMap((lane) => lane.exits);
     const open = exits.filter((c) => show(movementOf(c)) === 'green');
-    if (open.length > 0 && open.length < exits.length) drawPaths(ctx, open, colors['path-go']);
+    if (open.length > 0 && (allPaths || open.length < exits.length)) drawPaths(ctx, open, colors['path-go']);
     // The stop line shows it too, where the player is already looking.
     const out = fromBearing(leg.bearing);
     const at = along(junction.center, out, leg.setback + 0.3);
@@ -52,10 +52,13 @@ export function drawLights(ctx: CanvasRenderingContext2D, junction: Junction, sh
 }
 
 const FRESH_STEPS = 90;
+/** Steps a warning stays on the map while building, so old ones do not pile up. */
+export const RECENT_STEPS = 600;
 
 /** A warning triangle where two cars came too close. It shrinks but stays. */
-export function drawNearMisses(ctx: CanvasRenderingContext2D, misses: readonly NearMiss[], step: number, colors: Palette): void {
+export function drawNearMisses(ctx: CanvasRenderingContext2D, misses: readonly NearMiss[], step: number, recentOnly: boolean, colors: Palette): void {
   for (const { point, step: at } of misses) {
+    if (recentOnly && step - at > RECENT_STEPS) continue;
     const fresh = Math.max(0, 1 - (step - at) / FRESH_STEPS);
     const r = 1.7 + 2.2 * fresh;
     ctx.save();

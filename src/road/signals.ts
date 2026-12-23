@@ -78,6 +78,39 @@ export class SignalPlan {
   }
 }
 
+/**
+ * Lights that can be changed while traffic is running. The current phase carries
+ * on through a change, and any phase can be held for as long as needed.
+ */
+export class LiveSignals extends SignalPlan {
+  held: number | undefined;
+  private offset = 0;
+
+  constructor(phases: readonly Phase[], now: number, before?: SignalPlan) {
+    super(phases);
+    if (!(before instanceof LiveSignals)) return;
+    const { phase, since } = before.at(now);
+    if (before.held !== undefined && before.held < phases.length) this.held = before.held;
+    let start = 0;
+    for (let i = 0; i < Math.min(phase, phases.length - 1); i++) start += phases[i]!.seconds + CHANGE_SECONDS;
+    const into = phase < phases.length ? Math.min(since, phases[phase]!.seconds) : 0;
+    this.offset = start + into - now;
+  }
+
+  override at(seconds: number): { phase: number; since: number } {
+    if (this.held !== undefined) return { phase: this.held, since: 0 };
+    return super.at((((seconds + this.offset) % this.cycle) + this.cycle) % this.cycle);
+  }
+
+  /** Holds one phase, or lets the lights run on from there. */
+  hold(phase: number | undefined, now: number): void {
+    const from = phase ?? this.held;
+    this.held = phase;
+    if (from === undefined) return;
+    this.offset = this.phases.slice(0, from).reduce((n, p) => n + p.seconds + CHANGE_SECONDS, 0) - now;
+  }
+}
+
 /** Movements in this set that cannot safely be green together. */
 export function clashes(junction: Junction, go: readonly string[]): [Connector, Connector][] {
   const on = new Set(go);

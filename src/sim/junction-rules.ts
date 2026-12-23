@@ -7,10 +7,11 @@ import { approachSpeed, COMFORTABLE_BRAKING, STANDING_GAP, timeToCover } from '.
 /** Seconds a driver waits after stopping before pulling out. */
 const LOOK_AROUND = 1;
 /**
- * Spare seconds a driver wants before cutting across a car with priority. It
- * runs from the first number for a cautious driver to the second for a pushy one.
+ * Spare seconds a driver wants before cutting across a car with priority. Each
+ * runs from a cautious driver to a pushy one. Someone who has stopped at a sign
+ * has had a good look. With no signs at all, people guess, and guess badly.
  */
-const SAFE_GAP = [3, 0.2] as const;
+const SAFE_GAP = { sign: [3.5, 1.2], lights: [3, 0.5], none: [1.5, -0.8] } as const;
 /** Slower than this, a car that has not been cleared is holding up its lane. */
 const HELD_UP = 1;
 const STOPPED = 0.2;
@@ -28,14 +29,16 @@ export const HOLD_BACK = 1;
 /** Clear distance wanted behind a car that has just crossed. */
 const CLEAR_BEHIND = 0.5;
 
-/** Seconds between two crossing cars that count as a near miss, if either is fast. */
+/**
+ * A near miss is a car that goes when one with nothing to stop it is less than
+ * this many seconds from the same spot, and moving at least this fast.
+ */
 const CLOSE_CALL = 1;
-const CLOSE_CALL_SPEED = 9;
-/** Seconds from hitting the car ahead, for a car joining its lane. */
-const CLOSE_CALL_MERGE = 2;
+const CLOSE_CALL_SPEED = 6;
 
-/** A moment when two cars came too close in time. */
+/** A moment when one car cut in front of another. */
 export interface NearMiss {
+  /** The car that cut in. */
   car: number;
   point: Vec;
   step: number;
@@ -76,7 +79,6 @@ export class JunctionRules {
 
   /** Lets in every car that can go. */
   update(step: number): void {
-    for (const c of this.crossings) this.watch(c, step);
     for (let i = this.crossings.length - 1; i >= 0; i--) {
       const c = this.crossings[i]!;
       if (c.car.d - CAR_LENGTH < c.startsAt + c.connector.path.length) continue;
@@ -103,8 +105,8 @@ export class JunctionRules {
         startsAt: r.startsAt,
         yieldsTo: this.crossings.filter((c) => r.connector.conflicts.has(c.connector)),
         done: false,
-        passes: new Map(),
       };
+      this.noteCuttingIn(r, step);
       r.car.crossing = crossing;
       this.crossings.push(crossing);
     }
@@ -123,40 +125,19 @@ export class JunctionRules {
     }
   }
 
-  /** Looks for cars that pass the same spot too close together. */
-  private watch(second: Crossing, step: number): void {
-    const at = second.car.d - second.startsAt;
-    for (const first of second.yieldsTo) {
-      const pass = second.passes.get(first) ?? {};
-      if (pass.judged) continue;
-      second.passes.set(first, pass);
-      const mine = second.connector.conflicts.get(first.connector)!;
-      const theirs = first.connector.conflicts.get(second.connector)!;
-      const firstAt = first.car.d - first.startsAt;
-      if (mine.kind === 'merge') {
-        if (at < mine.start) continue;
-        pass.judged = true;
-        const gap = second.connector.path.length - at - (first.connector.path.length - firstAt) - CAR_LENGTH;
-        const closing = second.car.v - first.car.v;
-        if (closing > 0 && gap / closing < CLOSE_CALL_MERGE) this.report(second, mine.point, step);
-        continue;
-      }
-      if (pass.clearedAt === undefined && firstAt - CAR_LENGTH >= theirs.end) {
-        pass.clearedAt = step;
-        pass.speed = first.car.v;
-      }
-      if (at < mine.start) continue;
-      pass.judged = true;
-      const apart = pass.clearedAt === undefined ? 0 : (step - pass.clearedAt) * this.stepSeconds;
-      const speed = Math.max(second.car.v, pass.speed ?? first.car.v);
-      if (apart < CLOSE_CALL && speed > CLOSE_CALL_SPEED) this.report(second, mine.point, step);
+  /** Did this car just pull out in front of someone who had no reason to stop? */
+  private noteCuttingIn(r: Request, step: number): void {
+    for (const { lane, leg } of this.arrivals) {
+      if (leg.mustStop || lane === r.connector.from) continue;
+      // Only the first car in the lane can be surprised. The rest follow it.
+      const car = this.queues.get(lane)!.find((c) => !c.crossing);
+      const other = car && this.describe(car, leg, step);
+      if (!other || car.v < CLOSE_CALL_SPEED || this.lightFor(other.connector, step) !== 'green') continue;
+      const conflict = r.connector.conflicts.get(other.connector);
+      if (!conflict || this.spareBefore(r, other) >= CLOSE_CALL) continue;
+      this.nearMisses.push({ car: r.car.id, point: conflict.point, step });
+      return;
     }
-  }
-
-  private report(second: Crossing, point: Vec, step: number): void {
-    // One scare per car is enough, however many paths it crossed.
-    if (this.nearMisses.some((n) => n.car === second.car.id)) return;
-    this.nearMisses.push({ car: second.car.id, point, step });
   }
 
   /** The first car in each lane, if it is ready to go, in order of turn. */
@@ -238,16 +219,21 @@ export class JunctionRules {
     return false;
   }
 
-  /** Can `r` be out of the way before `other` gets to where they conflict? */
+  /** Is there enough time for `r` to go first, in its driver's opinion? */
   private fitsBefore(r: Request, other: Request): boolean {
+    const [cautious, pushy] = SAFE_GAP[r.leg.mustStop ? 'sign' : this.junction.lights ? 'lights' : 'none'];
+    return this.spareBefore(r, other) >= cautious + (pushy - cautious) * r.car.nerve;
+  }
+
+  /** Seconds from `r` being out of the way to `other` reaching the same spot. */
+  private spareBefore(r: Request, other: Request): number {
     const mine = r.connector.conflicts.get(other.connector);
-    if (!mine) return true;
+    if (!mine) return Infinity;
     const theirs = other.connector.conflicts.get(r.connector)!;
     const myEnd = mine.kind === 'merge' ? Math.min(mine.end, mine.start + 2 * CAR_LENGTH) : mine.end;
     const clear = timeToCover(r.gap + myEnd + CAR_LENGTH, r.car.v, r.connector.speed);
     const arrive = timeToCover(other.gap + theirs.start, other.car.v, other.car.route.segments[other.car.part]!.speed);
-    const [cautious, pushy] = SAFE_GAP;
-    return clear + cautious + (pushy - cautious) * r.car.nerve <= arrive;
+    return arrive - clear;
   }
 
   /** Is there space beyond the junction for this car and those already going? */

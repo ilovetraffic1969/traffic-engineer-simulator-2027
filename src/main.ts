@@ -17,7 +17,12 @@ function open(show: () => (() => void) | void): void {
 }
 
 function title(): void {
-  open(() => titleScreen(root, levels, (level) => open(() => levelScreen(root, level, title)), () => open(() => testTrack(root, title))));
+  open(() => titleScreen(root, levels, play, () => open(() => testTrack(root, title))));
+}
+
+function play(level: Level): void {
+  const next = levels.get(level.number + 1);
+  open(() => levelScreen(root, level, title, next && ((): void => play(next))));
 }
 
 /** Shows a problem on the page, since there is no console on a tablet. */

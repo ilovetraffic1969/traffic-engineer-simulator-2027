@@ -16,6 +16,8 @@ const MOVING = 0.1;
 export interface Options {
   /** Multiplies every traffic volume. */
   volume?: number;
+  /** Most cars kept waiting off the map on each stream. The rest go another way. */
+  maxWaiting?: number;
 }
 
 export interface Stats {
@@ -61,7 +63,7 @@ export class Simulation {
 
   constructor(
     readonly network: Network,
-    options: Options = {},
+    private readonly options: Options = {},
   ) {
     for (const s of [...network.lanes, ...network.connectors]) this.queues.set(s, []);
     this.rules = network.junctions.map((j) => new JunctionRules(j, this.queues as Map<Lane, Car[]>, STEP_SECONDS));
@@ -149,7 +151,8 @@ export class Simulation {
   private addCars(): void {
     for (const source of this.sources) {
       while (source.upcoming.step <= this.step) {
-        source.waiting.push({ ...source.upcoming, id: this.nextId++ });
+        const full = source.waiting.length >= (this.options.maxWaiting ?? Infinity);
+        if (!full) source.waiting.push({ ...source.upcoming, id: this.nextId++ });
         source.upcoming = source.next();
       }
     }

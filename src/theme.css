@@ -22,6 +22,8 @@
   --good: #1f6f54;
   --bad: #a5301f;
   --star: #d99a14;
+  --tip: #fbe7a8;
+  --tip-ink: #2a2416;
 
   /* Map */
   --ground: #d9dcc3;
@@ -44,6 +46,10 @@
   --conflict-near: #c79bff;
   --warning: #ffcf3f;
   --warning-ink: #26211c;
+  --bubble: #ffffff;
+  --bubble-ink: #26211c;
+  --ink: #ffffff;
+  --glow: #ffcf3f;
   --car-1: #e4572e;
   --car-2: #2e86ab;
   --car-3: #f3a712;

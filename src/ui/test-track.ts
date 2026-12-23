@@ -46,7 +46,8 @@ export function testTrack(root: HTMLElement, leave: () => void): () => void {
     ),
   );
   const view = new MapView(canvas);
-  view.onTap = (leg) => {
+  view.onTap = (hit) => {
+    const leg = hit?.leg;
     selected = leg === selected ? undefined : leg;
     refresh();
   };

@@ -1,0 +1,68 @@
+{
+  "id": "level-1",
+  "number": 1,
+  "title": "Nobody's Turn",
+  "story": [
+    "Canal St meets Mill Rd here. There are no signs, no lights and no agreement about who goes first.",
+    "So far everyone has missed everyone else. The council would like that to stop being luck."
+  ],
+  "rules": [],
+  "tools": ["stop-signs"],
+  "runSeconds": 240,
+  "budget": 5000,
+  "costs": { "addStopSign": 1000, "removeStopSign": 500, "lights": 125000, "extraPhase": 15000 },
+  "goals": {
+    "first": "safety",
+    "delay": 15,
+    "roadDelay": 40,
+    "nearMisses": 4,
+    "great": { "delay": 7 }
+  },
+  "hints": {
+    "gridlock": "Everything has locked up. Somebody has to go first.",
+    "budget": "The council likes it, but cannot pay for it. Use fewer signs.",
+    "delay": "Nobody gets hurt, and nobody gets anywhere. Traffic from {road} is losing the most time. Does everyone really need to stop?",
+    "roadDelay": "Most drivers are happy, but {road} has been forgotten. See who could stop instead.",
+    "nearMisses": "Drivers are still guessing who goes first. Decide which road waits, and put a sign on both sides of it.",
+    "great": "Safe and sensible, but more people stop than need to. For the last star, let the busier road keep rolling.",
+    "done": "The council has declared the crossing boring, which is the highest honor it can give."
+  },
+  "coach": [
+    { "say": "Nobody knows who goes first here. Each yellow triangle is a near miss. Watch a few cars go through." },
+    { "say": "Mill Rd is the quieter road, so let it wait. Tap Mill Rd where it is glowing, and give it a stop sign.", "show": "mill-south", "until": "stop:mill-south" },
+    { "say": "Now the other side. This time, drag the stop sign from the toolbox and drop it on the road.", "show": "mill-north", "until": "stop:mill-north" },
+    { "say": "Mill Rd now waits for a gap, and Canal St keeps rolling. You can change things while traffic is moving." },
+    { "say": "Happy with it? Open it for rush hour. That is the run the council scores.", "show": "open" }
+  ],
+  "layout": {
+    "id": "level-1",
+    "name": "Canal St and Mill Rd",
+    "seed": 2,
+    "nodes": [
+      { "id": "center", "xFt": 0, "yFt": 0 },
+      { "id": "north", "from": "center", "bearing": 14, "distanceFt": 290 },
+      { "id": "east", "from": "center", "bearing": 98, "distanceFt": 360 },
+      { "id": "south", "from": "center", "bearing": 190, "distanceFt": 290 },
+      { "id": "west", "from": "center", "bearing": 275, "distanceFt": 360 }
+    ],
+    "roads": [
+      { "id": "mill-north", "name": "Mill Rd", "from": "center", "to": "north", "speedMph": 30, "forward": 1, "backward": 1 },
+      { "id": "canal-east", "name": "Canal St", "from": "center", "to": "east", "speedMph": 30, "forward": 1, "backward": 1 },
+      { "id": "mill-south", "name": "Mill Rd", "from": "center", "to": "south", "speedMph": 30, "forward": 1, "backward": 1 },
+      { "id": "canal-west", "name": "Canal St", "from": "center", "to": "west", "speedMph": 30, "forward": 1, "backward": 1 }
+    ],
+    "stops": [],
+    "traffic": [
+      { "from": "west", "to": "east", "perHour": 380 },
+      { "from": "east", "to": "west", "perHour": 340 },
+      { "from": "west", "to": "north", "perHour": 30 },
+      { "from": "west", "to": "south", "perHour": 30 },
+      { "from": "east", "to": "north", "perHour": 30 },
+      { "from": "east", "to": "south", "perHour": 30 },
+      { "from": "north", "to": "south", "perHour": 130 },
+      { "from": "north", "to": "west", "perHour": 30 },
+      { "from": "south", "to": "north", "perHour": 130 },
+      { "from": "south", "to": "east", "perHour": 30 }
+    ]
+  }
+}

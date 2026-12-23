@@ -102,11 +102,18 @@ Six legs at 0, 90, 124, 180, 270 and 305 degrees. They need no special handling:
 
 ## Near misses
 
-- Two cars crossing the same point less than a second apart count as a near miss
-  if the second is moving quickly. So does a car joining a lane when it would
-  reach the car ahead within two seconds. Each car is counted once at most.
+- A near miss is a car that goes when another one, with nothing to stop it, is
+  less than a second from the same spot and moving. Each car counts once at most.
 - Every driver has a nerve, from the level's seed, that sets how small a gap they
-  accept. The exact numbers are at the top of `src/sim/junction-rules.ts`.
+  accept. After stopping at a sign, people look properly and leave more room. With
+  no signs or lights at all, they guess, and guess badly. The exact numbers are at
+  the top of `src/sim/junction-rules.ts`.
+
+## Changing things in live traffic
+
+- While building, signs and lights are changed on the running network with
+  `applyLive`. The lights carry on from the phase they were in, and a phase can be
+  held. That run is only for watching: the scored run always starts fresh.
 
 ## Limits
 

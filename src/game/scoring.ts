@@ -41,20 +41,12 @@ export function score(level: Level, design: Design, sim: Simulation, roadName: (
     nearMisses: stats.nearMisses <= goals.nearMisses,
     great: (goals.great.delay !== undefined && delay <= goals.great.delay) || (goals.great.cost !== undefined && cost <= goals.great.cost),
   };
-  const stars = !met.delay || !met.roadDelay || !met.budget ? 0 : !met.nearMisses ? 1 : !met.great ? 2 : 3;
-  const hint = gridlock
-    ? hints.gridlock
-    : !met.budget
-      ? hints.budget
-      : !met.delay
-        ? hints.delay
-        : !met.roadDelay
-          ? hints.roadDelay
-          : !met.nearMisses
-            ? hints.nearMisses
-            : !met.great
-              ? hints.great
-              : hints.done;
+  const flow = met.delay && met.roadDelay;
+  const [first, second] = goals.first === 'safety' ? [met.nearMisses, flow] : [flow, met.nearMisses];
+  const stars = !met.budget || gridlock || !first ? 0 : !second ? 1 : !met.great ? 2 : 3;
+  const flowHint = !met.delay ? hints.delay : hints.roadDelay;
+  const firstHint = goals.first === 'safety' && !met.nearMisses ? hints.nearMisses : !flow ? flowHint : hints.nearMisses;
+  const hint = gridlock ? hints.gridlock : !met.budget ? hints.budget : stars === 3 ? hints.done : stars === 2 ? hints.great : firstHint;
   const about = met.delay ? worst.road : busiest.road;
   return {
     gridlock,

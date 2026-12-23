@@ -19,9 +19,9 @@
   },
   "goals": {
     "delay": 25,
-    "roadDelay": 75,
-    "nearMisses": 8,
-    "great": { "delay": 18 }
+    "roadDelay": 80,
+    "nearMisses": 15,
+    "great": { "delay": 19 }
   },
   "hints": {
     "gridlock": "Everything has locked up. Give each road a turn it can actually use.",
@@ -32,6 +32,13 @@
     "great": "This works. For the last star, look for seconds of green that nobody is using.",
     "done": "The council has nothing left to complain about, and has scheduled a meeting to discuss it."
   },
+  "coach": [
+    { "say": "Everyone has to stop here, even with nobody coming. Tap the middle of the junction and put in traffic lights.", "show": "junction", "until": "lights" },
+    { "say": "The bar below is one full turn of the lights: first Grand Ave goes, then Elm St. Watch which road backs up." },
+    { "say": "Equal time, but Grand Ave has far more cars. Drag the black handle in the bar to share the time out better.", "show": "timing", "until": "timing" },
+    { "say": "You can also change who goes. Tap a phase to hold the lights there, then draw a line from one road to another." },
+    { "say": "When the queues stay short, open it for rush hour. If they don't, try a shorter turn: tap a phase to set its exact time.", "show": "open" }
+  ],
   "layout": {
     "id": "level-2",
     "name": "Grand Ave and Elm St",

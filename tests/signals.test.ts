@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LayoutError, parseLayout, type Layout } from '../src/road/layout';
 import { buildNetwork } from '../src/road/network';
-import { ALL_RED_SECONDS, CHANGE_SECONDS, clashes, defaultPhases, goesStraight, movementOf, neverGreen, SignalPlan, YELLOW_SECONDS } from '../src/road/signals';
-import { applyDesign, startingDesign } from '../src/game/design';
+import { ALL_RED_SECONDS, CHANGE_SECONDS, clashes, defaultPhases, goesStraight, LiveSignals, movementOf, neverGreen, SignalPlan, YELLOW_SECONDS } from '../src/road/signals';
+import { applyDesign, applyLive, startingDesign } from '../src/game/design';
 import { layoutFiles } from '../src/layouts';
 import { segmentOf } from '../src/sim/car';
 import { Simulation, STEP_SECONDS } from '../src/sim/simulation';
@@ -34,6 +34,29 @@ describe('signal timing', () => {
   it('stays green for a movement that the next phase also lets go', () => {
     expect(plan.light('c>d', 21)).toBe('green');
     expect(plan.light('c>d', 20 + YELLOW_SECONDS + 0.5)).toBe('green');
+  });
+});
+
+describe('lights changed while traffic runs', () => {
+  const phases = [{ seconds: 20, go: ['a>b'] }, { seconds: 10, go: ['c>d'] }];
+
+  it('carry on from the phase they were in', () => {
+    const before = new LiveSignals(phases, 0);
+    expect(before.at(30)).toEqual({ phase: 1, since: 6 });
+    const after = new LiveSignals([{ seconds: 60, go: ['a>b'] }, phases[1]!], 30, before);
+    expect(after.at(30)).toEqual({ phase: 1, since: 6 });
+    expect(after.at(30 + 8 + 1)).toEqual({ phase: 0, since: 1 });
+    const fewer = new LiveSignals([phases[0]!], 30, before);
+    expect(fewer.at(30).phase).toBe(0);
+  });
+
+  it('can be held, and run on from there', () => {
+    const live = new LiveSignals(phases, 0);
+    live.hold(1, 5);
+    expect(live.light('c>d', 500)).toBe('green');
+    expect(new LiveSignals(phases, 500, live).held).toBe(1);
+    live.hold(undefined, 500);
+    expect(live.at(500)).toEqual({ phase: 1, since: 0 });
   });
 });
 
@@ -97,6 +120,29 @@ describe('cars at lights', () => {
     }
     expect(entered).toBeGreaterThan(20);
     expect(sim.status).toBe('running');
+  });
+});
+
+describe('changing a junction in live traffic', () => {
+  it('survives any order of signs, lights and holds', () => {
+    const layout = layouts.find(([n]) => /four/i.test(n))![1];
+    const network = buildNetwork(layout);
+    const j = network.junctions[0]!;
+    const all = j.legs.map((l) => l.road.id);
+    const sim = new Simulation(network, { volume: 3, maxWaiting: 3 });
+    const lights = { kind: 'lights' as const, phases: defaultPhases(j, 15) };
+    for (let i = 0; i < 40; i++) {
+      const now = sim.step * STEP_SECONDS;
+      applyLive(network, { [j.id]: i % 3 === 0 ? { kind: 'stop-signs', stops: all.slice(0, i % 5) } : lights }, now);
+      if (j.lights instanceof LiveSignals && i % 3 === 2) j.lights.hold(i % 2, now);
+      sim.advance(200);
+      for (const lane of network.lanes) {
+        const on = sim.cars.filter((c) => segmentOf(c) === lane).sort((a, b) => b.d - b.route.starts[b.part]! - (a.d - a.route.starts[a.part]!));
+        on.slice(1).forEach((c, k) => expect(on[k]!.d - on[k]!.route.starts[on[k]!.part]! - (c.d - c.route.starts[c.part]!)).toBeGreaterThan(4));
+      }
+    }
+    expect(sim.stats.finished).toBeGreaterThan(50);
+    expect(sim.stats.waitingToEnter).toBeLessThanOrEqual(3 * 12);
   });
 });
 
