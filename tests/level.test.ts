@@ -85,13 +85,17 @@ describe('designs', () => {
     expect(phaseProblems(junction, phases, name)).toEqual([]);
     const [a, b] = phases as [(typeof phases)[0], (typeof phases)[0]];
     expect(phaseProblems(junction, [a, { ...b, go: [] }], name).join()).toMatch(/Phase 2 does not let anyone go.*Elm St \(\w+\) never gets a green/);
-    expect(phaseProblems(junction, [{ ...a, go: [...a.go, ...b.go] }, b], name).join()).toMatch(/straight across/);
+    expect(phaseProblems(junction, [{ ...a, go: [...a.go, ...b.go] }, b], name).join()).toMatch(/across each other/);
   });
 
   it('rejects a damaged save', () => {
     const wrong: unknown[] = [undefined, null, 5, {}, { center: null }, { other: signs().center }, signs('nowhere'), { center: { kind: 'lights', phases: [] } }, lights(1), lights(9999), lights(NaN)];
     for (const w of wrong) expect(isUsable(level, w)).toBe(false);
     expect(isUsable(level, lights(40, 10))).toBe(true);
+    // Unfinished work is worth keeping.
+    const unfinished = lights();
+    if (unfinished.center!.kind === 'lights') unfinished.center!.phases[0]!.go.pop();
+    expect(isUsable(level, unfinished)).toBe(true);
   });
 
   it('does not change the level when the player changes a design', () => {
@@ -113,10 +117,20 @@ describe('scoring', () => {
   });
 
   it('counts cars that could not get in', () => {
-    const base = { seconds: 60, driving: 0, nearMisses: 0, delayByRoad: new Map(), averageDelay: 10 };
+    const base = { seconds: 60, driving: 0, nearMisses: 0, roads: new Map(), averageDelay: 10 };
     expect(flowDelay({ ...base, finished: 10, waitingToEnter: 0 })).toBe(10);
     expect(flowDelay({ ...base, finished: 5, waitingToEnter: 5 })).toBe(40);
     expect(flowDelay({ ...base, finished: 0, waitingToEnter: 0, averageDelay: 0 })).toBe(0);
+  });
+
+  it('does not let a busy road starve a quiet one', () => {
+    const r = playLevel(level, lights(90, 10));
+    expect(r.met.roadDelay).toBe(false);
+    expect(r.stars).toBe(0);
+  });
+
+  it('changes smoothly around a good design', () => {
+    for (const [g, e] of [[20, 10], [25, 10], [30, 10], [35, 10], [30, 15], [35, 15]] as const) expect(playLevel(level, lights(g, e)).stars).toBe(3);
   });
 
   it('gives no stars over budget, however good the design', () => {

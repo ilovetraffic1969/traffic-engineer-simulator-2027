@@ -20,7 +20,8 @@ function read(): Saved {
 
 function change(levelId: string, edit: (level: { stars: number; design?: Design }) => void): void {
   const data = read();
-  edit((data.levels[levelId] ??= { stars: 0 }));
+  if (typeof data.levels[levelId] !== 'object' || !data.levels[levelId]) data.levels[levelId] = { stars: 0 };
+  edit(data.levels[levelId]);
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
   } catch {
@@ -28,7 +29,10 @@ function change(levelId: string, edit: (level: { stars: number; design?: Design 
   }
 }
 
-export const savedStars = (levelId: string): number => read().levels[levelId]?.stars ?? 0;
+export function savedStars(levelId: string): number {
+  const stars = read().levels[levelId]?.stars;
+  return stars === 1 || stars === 2 || stars === 3 ? stars : 0;
+}
 export const savedDesign = (levelId: string): unknown => read().levels[levelId]?.design;
 export const saveDesign = (levelId: string, design: Design): void => change(levelId, (l) => (l.design = design));
-export const saveStars = (levelId: string, stars: number): void => change(levelId, (l) => (l.stars = Math.max(l.stars, stars)));
+export const saveStars = (levelId: string, stars: number): void => change(levelId, (l) => (l.stars = Math.max(savedStars(levelId), stars)));

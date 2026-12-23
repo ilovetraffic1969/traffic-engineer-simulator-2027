@@ -92,8 +92,10 @@ Six legs at 0, 90, 124, 180, 270 and 305 degrees. They need no special handling:
   that have a green, written `from-road>to-road`.
 - After each phase comes 3 seconds of yellow and 1 second of red for everyone. A
   movement that is also in the next phase stays green through the change.
-- Two streams may not go straight across each other in one phase. A turn may
-  share a phase with traffic it crosses, and gives way to it.
+- Two conflicting paths may share a phase only if one gives way: a turn across
+  traffic from the facing road, or a right turn joining behind other cars.
+- When the light turns yellow, a driver who can stop without braking hard does,
+  even if they had already been cleared to go.
 - A turning car that is already waiting in the junction finishes on the change.
 - New lights put roads that face each other together and give every phase the same
   time. No angle or number of roads is assumed.

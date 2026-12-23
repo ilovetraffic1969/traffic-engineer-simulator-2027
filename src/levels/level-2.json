@@ -18,14 +18,16 @@
     "extraPhase": 15000
   },
   "goals": {
-    "delay": 28,
-    "nearMisses": 7,
+    "delay": 25,
+    "roadDelay": 75,
+    "nearMisses": 8,
     "great": { "delay": 18 }
   },
   "hints": {
     "gridlock": "Everything has locked up. Give each road a turn it can actually use.",
     "budget": "The council likes it, but cannot pay for it. Find something cheaper.",
-    "delay": "{road} is losing the most time. Give it a bigger share of the green, or a way to skip the stop.",
+    "delay": "Traffic from {road} is losing the most time in total. Give it a bigger share of the green, or a way to skip the stop.",
+    "roadDelay": "Most drivers are happy, but {road} has been forgotten. Its drivers have started writing letters.",
     "nearMisses": "Traffic moves well, but drivers are cutting it fine. See where the warning marks appear, and stop those paths from meeting.",
     "great": "This works. For the last star, look for seconds of green that nobody is using.",
     "done": "The council has nothing left to complain about, and has scheduled a meeting to discuss it."
@@ -33,7 +35,7 @@
   "layout": {
     "id": "level-2",
     "name": "Grand Ave and Elm St",
-    "seed": 7,
+    "seed": 4,
     "nodes": [
       { "id": "center", "xFt": 0, "yFt": 0 },
       { "id": "north", "from": "center", "bearing": 352, "distanceFt": 290 },
@@ -49,10 +51,10 @@
     ],
     "stops": [{ "at": "center", "roads": "all" }],
     "traffic": [
-      { "from": "west", "to": "east", "perHour": 1500 },
+      { "from": "west", "to": "east", "perHour": 1280 },
       { "from": "west", "to": "north", "perHour": 60 },
       { "from": "west", "to": "south", "perHour": 80 },
-      { "from": "east", "to": "west", "perHour": 1200 },
+      { "from": "east", "to": "west", "perHour": 1020 },
       { "from": "east", "to": "north", "perHour": 70 },
       { "from": "east", "to": "south", "perHour": 60 },
       { "from": "north", "to": "south", "perHour": 130 },

@@ -71,7 +71,7 @@ export function levelScreen(root: HTMLElement, level: Level, leave: () => void):
     ].join(', or ');
     const row = (n: number, text: string): HTMLElement => el('li', {}, stars(n), el('span', {}, text));
     return el('ul', { class: 'goals' },
-      row(1, `Average delay of ${goals.delay} s or less, for ${money(budget)} or less`),
+      row(1, `An average delay of ${goals.delay} s or less, no road over ${goals.roadDelay} s, and a cost of ${money(budget)} or less`),
       row(2, `Also, no more than ${goals.nearMisses} near misses`),
       row(3, `Also, ${great}`),
     );
@@ -145,8 +145,8 @@ export function levelScreen(root: HTMLElement, level: Level, leave: () => void):
       cost.replaceChildren(el('strong', { class: over ? 'bad' : '' }, money(spent)), ` of ${money(level.budget)}`);
       const list = control.kind === 'lights' ? phaseProblems(junction, control.phases, name) : [];
       go.disabled = list.length > 0;
-      if (over) list.push(`This is ${money(spent - level.budget)} over budget. You can run it, but it cannot earn a star.`);
-      problems.replaceChildren(...list.map((t) => el('li', {}, t)));
+      if (over) list.push(`This is ${money(spent - level.budget)} over budget, so it cannot earn a star.`);
+      problems.replaceChildren(...list.slice(0, 2).map((t) => el('li', {}, t)));
       draw();
       saveDesign(level.id, state.design);
     };
@@ -166,7 +166,7 @@ export function levelScreen(root: HTMLElement, level: Level, leave: () => void):
       });
     };
     const controls = new BuildPanel(level, junction, name, state, changed);
-    view.onTap = (leg) => leg && controls.tap(leg);
+    view.onTap = (leg) => leg && controls.tap(leg.road.id);
     panel.replaceChildren(
       el('div', { class: 'scroll' }, controls.root),
       problems,
@@ -175,7 +175,7 @@ export function levelScreen(root: HTMLElement, level: Level, leave: () => void):
         button('Start over', () =>
           openDialog('Start over?', [el('p', {}, 'This puts back the junction as it was on day one. Your stars are safe.')], [
             { label: 'Keep my design' },
-            { label: 'Start over', main: true, run: () => ((state.design = structuredClone(start)), (state.phase = 0), build()) },
+            { label: 'Start over', main: true, run: () => ((state.design = structuredClone(start)), (state.phase = 0), (state.drafts = undefined), build()) },
           ]),
         ),
         go,
@@ -213,14 +213,18 @@ export function levelScreen(root: HTMLElement, level: Level, leave: () => void):
     );
   }
 
-  function resultTable({ gridlock, delay, nearMisses, cost, met }: Result): HTMLElement {
+  function resultTable({ gridlock, delay, worst, nearMisses, cost, met }: Result): HTMLElement {
     const row = (label: string, value: string, goal: string, ok: boolean): HTMLElement =>
       el('tr', {}, el('th', { scope: 'row' }, label), el('td', {}, value), el('td', { class: 'soft' }, goal), el('td', { class: ok ? 'good' : 'bad' }, ok ? '✓ Met' : '✕ Missed'));
+    const { great, roadDelay } = level.goals;
+    const target = [...(great.delay === undefined ? [] : [`${great.delay} s delay`]), ...(great.cost === undefined ? [] : [money(great.cost)])].join(' or ');
     return el('table', {},
       el('tbody', {},
         row('Flow', gridlock ? 'Gridlock' : `${delay} s average delay`, `${level.goals.delay} s or less`, met.delay),
+        row('Slowest road', `${name(worst.road)}, ${worst.delay} s`, `${roadDelay} s or less`, met.roadDelay),
         row('Safety', `${nearMisses} near miss${nearMisses === 1 ? '' : 'es'}`, `${level.goals.nearMisses} or fewer`, met.nearMisses),
         row('Cost', money(cost), `${money(level.budget)} or less`, met.budget),
+        row('Last star', met.great ? 'Beaten' : 'Not yet', target, met.great),
       ),
     );
   }

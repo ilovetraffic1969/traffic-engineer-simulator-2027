@@ -22,12 +22,25 @@ export const movementOf = (c: Connector): string => movementId(c.from.road.id, c
 
 export const goesStraight = (c: Connector): boolean => Math.abs(c.turn) <= STRAIGHT_ON;
 
+/** Do these two roads face each other across the junction? */
+function face(junction: Junction, roadA: string, roadB: string): boolean {
+  const bearing = (id: string): number => junction.legs.find((l) => l.road.id === id)!.bearing;
+  const between = Math.abs(bearing(roadA) - bearing(roadB)) % 360;
+  return Math.abs(between - 180) <= STRAIGHT_ON;
+}
+
 /**
- * Can these two share a green? Paths that do not conflict always can. A turning
- * car can also give way to others. Two streams going straight across each other
- * never can.
+ * Can these two share a green? Paths that do not conflict always can. Otherwise
+ * one has to give way, which works in two cases: a car turning across traffic
+ * from the facing road, and a right turn joining the lane behind other cars.
  */
-export const canShare = (a: Connector, b: Connector): boolean => !a.conflicts.has(b) || !goesStraight(a) || !goesStraight(b);
+export function canShare(junction: Junction, a: Connector, b: Connector): boolean {
+  const conflict = a.conflicts.get(b);
+  if (!conflict || a.from.road === b.from.road) return true;
+  if (goesStraight(a) && goesStraight(b)) return false;
+  if (face(junction, a.from.road.id, b.from.road.id)) return true;
+  return conflict.kind === 'merge' && (a.turn > STRAIGHT_ON || b.turn > STRAIGHT_ON);
+}
 
 export class SignalPlan {
   readonly cycle: number;
@@ -71,7 +84,7 @@ export function clashes(junction: Junction, go: readonly string[]): [Connector, 
   const connectors = junction.connectors.filter((c) => on.has(movementOf(c)));
   const found: [Connector, Connector][] = [];
   connectors.forEach((a, i) => {
-    for (const b of connectors.slice(i + 1)) if (!canShare(a, b)) found.push([a, b]);
+    for (const b of connectors.slice(i + 1)) if (!canShare(junction, a, b)) found.push([a, b]);
   });
   return found;
 }
@@ -88,13 +101,11 @@ export function neverGreen(junction: Junction, phases: readonly Phase[]): string
  */
 export function defaultPhases(junction: Junction, seconds: number): Phase[] {
   const groups: { roads: string[]; go: string[] }[] = [];
-  const face = (a: string, b: string): boolean =>
-    junction.connectors.some((c) => goesStraight(c) && ((c.from.road.id === a && c.to.road.id === b) || (c.from.road.id === b && c.to.road.id === a)));
   for (const leg of junction.legs) {
     const go = [...new Set(leg.arriving.flatMap((lane) => lane.exits.map(movementOf)))];
     if (go.length === 0) continue;
     const { id } = leg.road;
-    const partner = groups.find((g) => g.roads.every((r) => face(r, id)) && clashes(junction, [...g.go, ...go]).length === 0);
+    const partner = groups.find((g) => g.roads.every((r) => face(junction, r, id)) && clashes(junction, [...g.go, ...go]).length === 0);
     if (partner) {
       partner.roads.push(id);
       partner.go.push(...go);

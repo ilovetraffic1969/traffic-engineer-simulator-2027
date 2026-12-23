@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LayoutError, parseLayout, type Layout } from '../src/road/layout';
-import { buildNetwork, type Junction } from '../src/road/network';
-import { ALL_RED_SECONDS, CHANGE_SECONDS, clashes, defaultPhases, movementOf, neverGreen, SignalPlan, YELLOW_SECONDS } from '../src/road/signals';
+import { buildNetwork } from '../src/road/network';
+import { ALL_RED_SECONDS, CHANGE_SECONDS, clashes, defaultPhases, goesStraight, movementOf, neverGreen, SignalPlan, YELLOW_SECONDS } from '../src/road/signals';
 import { applyDesign, startingDesign } from '../src/game/design';
 import { layoutFiles } from '../src/layouts';
 import { segmentOf } from '../src/sim/car';
@@ -56,6 +56,15 @@ describe('phases', () => {
     expect(() => applyDesign(layout, { [j.id]: { kind: 'lights', phases } })).toThrow(LayoutError);
   });
 
+  it('will not let a left turn go against cross traffic, but allows it against facing traffic', () => {
+    const layout = layouts.find(([n]) => /four/i.test(n))![1];
+    const j = buildNetwork(layout).junctions[0]!;
+    const facing = defaultPhases(j, 20)[0]!.go;
+    const left = j.connectors.find((c) => c.turn < -50 && !facing.includes(movementOf(c)))!;
+    expect(clashes(j, facing)).toEqual([]);
+    expect(clashes(j, [...facing, movementOf(left)]).length).toBeGreaterThan(0);
+  });
+
   it('will not leave a movement on red forever', () => {
     const layout = layouts.find(([n]) => /four/i.test(n))![1];
     const j = buildNetwork(layout).junctions[0]!;
@@ -65,27 +74,25 @@ describe('phases', () => {
 });
 
 describe('cars at lights', () => {
-  const sets = (j: Junction) => new Set(j.connectors);
-
-  it.each(layouts)('%s: nobody enters on red', (_, layout) => {
+    it.each(layouts)('%s: nobody enters on red', (_, layout) => {
     const sim = new Simulation(lit(layout), { volume: 2 });
     const was = new Map<number, unknown>();
     let entered = 0;
-    for (let i = 0; i < 180 / STEP_SECONDS; i++) {
-      const before = sim.step * STEP_SECONDS;
+    for (let i = 0; i < 300 / STEP_SECONDS; i++) {
       sim.advance();
+      const now = sim.step * STEP_SECONDS;
       for (const car of sim.cars) {
-        const now = segmentOf(car);
+        const segment = segmentOf(car);
         const old = was.get(car.id);
-        was.set(car.id, now);
-        if (old === now || old === undefined) continue;
-        const j = sim.network.junctions.find((x) => sets(x).has(now as never));
-        if (!j) continue;
+        was.set(car.id, segment);
+        if (old === segment || old === undefined || segment.kind !== 'connector') continue;
         entered++;
-        const movement = movementOf(now as never);
-        // A turning car already waiting in the middle may finish on the change.
-        const lately = [0, 1, 2, 3, 4].map((s) => j.lights!.light(movement, Math.max(0, before - s)));
-        expect(lately.some((l) => l !== 'red')).toBe(true);
+        const plan = segment.junction.lights!;
+        const movement = movementOf(segment);
+        // A car waiting to turn may finish just after its yellow, and no later.
+        const slack = goesStraight(segment) ? 0.2 : ALL_RED_SECONDS;
+        const seen = [now, now - slack].map((t) => plan.light(movement, Math.max(0, t)));
+        expect(seen.some((light) => light !== 'red')).toBe(true);
       }
     }
     expect(entered).toBeGreaterThan(20);

@@ -10,10 +10,17 @@ const SECONDS_STEP = 5;
 type Lights = Extract<Control, { kind: 'lights' }>;
 type Stops = Extract<Control, { kind: 'stop-signs' }>;
 
+interface Drafts {
+  'stop-signs': Stops;
+  lights: Lights;
+}
+
 export interface BuildState {
   design: Design;
   /** The phase being edited. */
   phase: number;
+  /** Kept so that switching tools and back does not lose any work. */
+  drafts?: Drafts | undefined;
 }
 
 interface Turn {
@@ -34,8 +41,7 @@ export function turnsFrom(leg: Leg, junction: Junction): Turn[] {
 /** The controls for changing one junction. It edits a design and reports it. */
 export class BuildPanel {
   readonly root = el('div', { class: 'build' });
-  /** Kept so that switching tools and back does not lose any work. */
-  private readonly drafts: { 'stop-signs': Stops; lights: Lights };
+  private readonly drafts: Drafts;
 
   constructor(
     private readonly level: Level,
@@ -45,7 +51,7 @@ export class BuildPanel {
     private readonly changed: () => void,
   ) {
     const control = this.control;
-    this.drafts = {
+    this.drafts = state.drafts ??= {
       'stop-signs': control.kind === 'stop-signs' ? control : { kind: 'stop-signs', stops: [...(level.layout.stops.get(junction.id) ?? [])] },
       lights: control.kind === 'lights' ? control : defaultLights(junction),
     };
@@ -57,8 +63,9 @@ export class BuildPanel {
   }
 
   /** A tap on a road does the most useful thing for the tool in hand. */
-  tap(leg: Leg): void {
-    if (leg.arriving.length === 0) return;
+  tap(roadId: string): void {
+    const leg = this.approaches().find((l) => l.road.id === roadId);
+    if (!leg) return;
     const control = this.control;
     if (control.kind === 'stop-signs') flip(control.stops, [leg.road.id]);
     else flip(control.phases[this.state.phase]!.go, turnsFrom(leg, this.junction).map((t) => t.id));
@@ -116,7 +123,7 @@ export class BuildPanel {
           'div',
           { class: 'approach' },
           this.approachName(leg),
-          toggle(stops ? 'Stop' : 'No sign', stops, () => this.tap(leg), { 'data-key': leg.road.id, 'aria-label': `Stop sign on ${this.name(leg.road.id)}` }),
+          toggle(stops ? 'Stop' : 'No sign', stops, () => this.tap(leg.road.id), { 'data-key': leg.road.id, 'aria-label': `Stop sign on ${this.name(leg.road.id)}` }),
         );
       }),
     ];

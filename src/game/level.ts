@@ -32,17 +32,20 @@ export interface Costs {
 export interface Goals {
   /** Average seconds lost per car, for the first star. */
   delay: number;
+  /** Average seconds lost per car on the worst road, also for the first star. */
+  roadDelay: number;
   /** Most near misses allowed, for the second star. */
   nearMisses: number;
   /** For the third star, beat either of these. */
   great: { delay?: number; cost?: number };
 }
 
-/** One plain sentence for each way a run can go. "{road}" becomes the slowest road. */
+/** One plain sentence for each way a run can go. "{road}" becomes the road losing the most time. */
 export interface Hints {
   gridlock: string;
   budget: string;
   delay: string;
+  roadDelay: string;
   nearMisses: string;
   great: string;
   done: string;
@@ -90,12 +93,12 @@ export function parseLevel(data: unknown): Level {
   const costs = part(data, 'costs', 'The file');
   known(costs, '"costs"', ['addStopSign', 'removeStopSign', 'lights', 'extraPhase']);
   const goals = part(data, 'goals', 'The file');
-  known(goals, '"goals"', ['delay', 'nearMisses', 'great']);
+  known(goals, '"goals"', ['delay', 'roadDelay', 'nearMisses', 'great']);
   const great = part(goals, 'great', '"goals"');
   known(great, '"great"', ['delay', 'cost']);
   if (great.delay === undefined && great.cost === undefined) problems.push('"great" needs "delay", "cost" or both.');
   const hints = part(data, 'hints', 'The file');
-  const hintKeys = ['gridlock', 'budget', 'delay', 'nearMisses', 'great', 'done'] as const;
+  const hintKeys = ['gridlock', 'budget', 'delay', 'roadDelay', 'nearMisses', 'great', 'done'] as const;
   known(hints, '"hints"', [...hintKeys]);
 
   const tools = texts('tools');
@@ -118,6 +121,7 @@ export function parseLevel(data: unknown): Level {
     },
     goals: {
       delay: number(goals, 'delay', '"goals"', 0, 3600),
+      roadDelay: number(goals, 'roadDelay', '"goals"', 0, 3600),
       nearMisses: number(goals, 'nearMisses', '"goals"', 0, 10000),
       great: {
         ...(great.delay === undefined ? {} : { delay: number(great, 'delay', '"great"', 0, 3600) }),

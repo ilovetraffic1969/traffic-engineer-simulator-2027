@@ -2,7 +2,7 @@ import type { Junction, Leg } from '../road/network';
 import { movementOf, type Light } from '../road/signals';
 import { along, fromBearing, rightOf } from '../road/vec';
 import type { NearMiss } from '../sim/junction-rules';
-import { signPost } from './draw-roads';
+import { drawPaths, signPost } from './draw-roads';
 import type { Palette } from './palette';
 
 const ORDER: Light[] = ['red', 'yellow', 'green'];
@@ -32,6 +32,10 @@ export function drawLights(ctx: CanvasRenderingContext2D, junction: Junction, sh
       ctx.arc(x, y - 1.85 + i * 1.85, 0.8, 0, Math.PI * 2);
       ctx.fill();
     });
+    // If only some turns may go, show which.
+    const exits = leg.arriving.flatMap((lane) => lane.exits);
+    const open = exits.filter((c) => show(movementOf(c)) === 'green');
+    if (open.length > 0 && open.length < exits.length) drawPaths(ctx, open, colors['path-go']);
     // The stop line shows it too, where the player is already looking.
     const out = fromBearing(leg.bearing);
     const at = along(junction.center, out, leg.setback + 0.3);

@@ -57,7 +57,7 @@ export function phaseProblems(junction: Junction, phases: readonly Phase[], name
   const problems: string[] = [];
   phases.forEach((phase, i) => {
     const clash = clashes(junction, phase.go)[0];
-    if (clash) problems.push(`Phase ${i + 1} sends ${name(clash[0].from.road.id)} straight across ${name(clash[1].from.road.id)}.`);
+    if (clash) problems.push(`Phase ${i + 1} sends ${name(clash[0].from.road.id)} and ${name(clash[1].from.road.id)} across each other.`);
     if (phase.go.length === 0) problems.push(`Phase ${i + 1} does not let anyone go.`);
   });
   const missing = new Set(neverGreen(junction, phases).map((m) => m.split('>')[0]!));
@@ -69,7 +69,7 @@ export function phaseProblems(junction: Junction, phases: readonly Phase[], name
   return problems;
 }
 
-/** Is a design saved earlier still one this level can use? */
+/** Is a design saved earlier one this level can still open? It may be unfinished. */
 export function isUsable(level: Level, design: unknown): design is Design {
   try {
     const start = startingDesign(level.layout);
@@ -81,14 +81,15 @@ export function isUsable(level: Level, design: unknown): design is Design {
       if (c.kind === 'stop-signs' && !c.stops.every((s) => roads.has(s))) return false;
       if (c.kind === 'lights' && (c.phases.length === 0 || c.phases.length > MAX_PHASES || !c.phases.every(isPhase))) return false;
     }
-    applyDesign(level.layout, given);
+    const ids = new Set(buildNetwork(level.layout).connectors.map(movementOf));
+    if (!Object.values(given).every((c) => c.kind !== 'lights' || c.phases.every((p) => p.go.every((m) => ids.has(m))))) return false;
     return true;
   } catch {
     return false;
   }
 }
 
-const isPhase = (p: Phase): boolean => Number.isFinite(p.seconds) && p.seconds >= MIN_GREEN && p.seconds <= MAX_GREEN && p.go.every((m) => typeof m === 'string');
+const isPhase = (p: Phase): boolean => Number.isFinite(p.seconds) && p.seconds >= MIN_GREEN && p.seconds <= MAX_GREEN;
 
 /** Seconds of green for each phase when lights are first put in. */
 const FIRST_GREEN = 30;

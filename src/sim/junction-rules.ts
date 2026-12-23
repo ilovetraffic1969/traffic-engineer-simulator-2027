@@ -14,6 +14,8 @@ const SAFE_GAP = [3, 0.2] as const;
 /** Slower than this, a car that has not been cleared is holding up its lane. */
 const HELD_UP = 1;
 const STOPPED = 0.2;
+/** A driver goes through a yellow only if stopping would take harder braking than this. */
+const YELLOW_BRAKING = 3;
 /**
  * Seconds at the line before others let a driver in, whatever the signs say.
  * Without this, a side road beside endless traffic would never get a turn.
@@ -83,6 +85,7 @@ export class JunctionRules {
       this.crossings.splice(i, 1);
     }
 
+    this.stopForLights(step);
     const requests = this.requests(step);
     const noRoom = new Set<Car>();
     for (const r of requests) if (!this.hasRoom(r.connector)) noRoom.add(r.car);
@@ -104,6 +107,19 @@ export class JunctionRules {
       };
       r.car.crossing = crossing;
       this.crossings.push(crossing);
+    }
+  }
+
+  /** Turns back cars that were cleared to go, if the light changed and they can still stop. */
+  private stopForLights(step: number): void {
+    if (!this.junction.lights) return;
+    for (let i = this.crossings.length - 1; i >= 0; i--) {
+      const { car, connector, startsAt } = this.crossings[i]!;
+      const gap = startsAt - car.d;
+      if (gap <= 0 || !canStop(car, gap) || this.lightAllows(car, connector, gap, step)) continue;
+      this.crossings[i]!.done = true;
+      car.crossing = undefined;
+      this.crossings.splice(i, 1);
     }
   }
 
@@ -151,7 +167,7 @@ export class JunctionRules {
       if (!car) continue;
       const request = this.describe(car, leg, step);
       if (!request) continue;
-      if (!this.lightAllows(request, step)) continue;
+      if (!this.lightAllows(car, request.connector, request.gap, step)) continue;
       if (leg.mustStop) {
         if (car.stoppedAt === undefined && car.v < STOPPED && request.gap < 2) car.stoppedAt = step;
         if (car.stoppedAt === undefined || (step - car.stoppedAt) * this.stepSeconds < LOOK_AROUND) continue;
@@ -174,13 +190,13 @@ export class JunctionRules {
     return this.junction.lights?.light(movementOf(connector), step * this.stepSeconds) ?? 'green';
   }
 
-  private lightAllows(r: Request, step: number): boolean {
-    const light = this.lightFor(r.connector, step);
+  private lightAllows(car: Car, connector: Connector, gap: number, step: number): boolean {
+    const light = this.lightFor(connector, step);
     if (light === 'green') return true;
     // Someone who has been waiting to turn may finish as the light changes.
-    const turning = !goesStraight(r.connector) && r.car.askedAt !== undefined && r.gap < 3;
-    if (light === 'yellow') return turning || (r.car.v * r.car.v) / (2 * COMFORTABLE_BRAKING) > r.gap;
-    return turning && this.junction.lights!.justEnded(movementOf(r.connector), step * this.stepSeconds);
+    const turning = !goesStraight(connector) && car.askedAt !== undefined && gap < 3;
+    if (light === 'yellow') return turning || !canStop(car, gap);
+    return turning && this.junction.lights!.justEnded(movementOf(connector), step * this.stepSeconds);
   }
 
   private describe(car: Car, leg: Leg, step: number): Request | undefined {
@@ -250,6 +266,8 @@ export class JunctionRules {
     return room >= coming * each;
   }
 }
+
+const canStop = (car: Car, gap: number): boolean => (car.v * car.v) / (2 * YELLOW_BRAKING) <= gap;
 
 function usualRank(connector: Connector, leg: Leg): number {
   if (leg.mustStop) return 3;

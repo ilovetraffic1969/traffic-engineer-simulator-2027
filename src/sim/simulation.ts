@@ -31,8 +31,8 @@ export interface Stats {
    */
   averageDelay: number;
   nearMisses: number;
-  /** Average delay so far for cars coming in on each road. */
-  delayByRoad: Map<string, number>;
+  /** Cars that came in on each road, and the seconds they have lost in total. */
+  roads: Map<string, { cars: number; delay: number }>;
 }
 
 interface Arrival {
@@ -97,7 +97,7 @@ export class Simulation {
       finished,
       averageDelay: cars === 0 ? 0 : lost / cars,
       nearMisses: this.rules.reduce((n, r) => n + r.nearMisses.length, 0),
-      delayByRoad: new Map([...roads].map(([road, t]) => [road, t.delay / t.cars])),
+      roads,
     };
   }
 
@@ -134,10 +134,12 @@ export class Simulation {
       const random = randomFrom(mixSeed(this.network.layout.seed, JSON.stringify([from, to])));
       // Drivers' characters come from their own stream, so traffic stays the same.
       const nerve = randomFrom(mixSeed(this.network.layout.seed, JSON.stringify(['nerve', from, to])));
-      let seconds = 0;
+      // Gaps vary from half to one and a half times the usual, so that a run
+      // tests the design and not the luck of one big bunch of cars.
+      let seconds = -random() / rate;
       const next = (): Arrival => {
-        seconds += -Math.log(1 - random()) / rate;
-        return { step: Math.ceil(seconds / STEP_SECONDS), id: 0, nerve: nerve(), routes };
+        seconds += (0.5 + random()) / rate;
+        return { step: Math.max(1, Math.ceil(seconds / STEP_SECONDS)), id: 0, nerve: nerve(), routes };
       };
       this.sources.push({ next, waiting: [], upcoming: next() });
     }
