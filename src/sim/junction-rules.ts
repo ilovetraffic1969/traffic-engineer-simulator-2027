@@ -11,6 +11,13 @@ const STRAIGHT = 35;
 /** Slower than this, a car that has not been cleared is holding up its lane. */
 const HELD_UP = 1;
 const STOPPED = 0.2;
+/**
+ * Seconds at the line before others let a driver in, whatever the signs say.
+ * Without this, a side road beside endless traffic would never get a turn.
+ */
+const COURTESY = 60;
+/** Spare seconds left for a crossing car to clear, so nobody has to brake hard. */
+const SPARE = 0.4;
 /** Where cars wait short of a conflict. */
 export const HOLD_BACK = 1;
 /** Clear distance wanted behind a car that has just crossed. */
@@ -23,6 +30,12 @@ interface Request {
   startsAt: number;
   /** Distance to the stop line. */
   gap: number;
+  /**
+   * Lower goes first: anyone kept waiting very long, then straight on, right
+   * turns, left turns, and stop signs. Within a rank, first come, first served.
+   * Because this is one single order, cars cannot wait for each other in a circle.
+   */
+  rank: number;
 }
 
 /**
@@ -42,8 +55,8 @@ export class JunctionRules {
     this.arrivals = junction.legs.flatMap((leg) => leg.arriving.map((lane) => ({ lane, leg })));
   }
 
-  /** Lets in every car that can go. Returns how many were let in. */
-  update(step: number): number {
+  /** Lets in every car that can go. */
+  update(step: number): void {
     for (let i = this.crossings.length - 1; i >= 0; i--) {
       const c = this.crossings[i]!;
       if (c.car.d - CAR_LENGTH < c.startsAt + c.connector.path.length) continue;
@@ -56,11 +69,10 @@ export class JunctionRules {
     const noRoom = new Set<Car>();
     for (const r of requests) if (!this.hasRoom(r.connector)) noRoom.add(r.car);
     const waiting: Request[] = [];
-    let entered = 0;
     for (const r of requests) {
       // A car with nowhere to go does not hold up the ones that could move.
       if (noRoom.has(r.car) || !this.hasRoom(r.connector)) continue;
-      if (this.mustWait(r, waiting, noRoom)) {
+      if (this.mustWait(r, waiting, noRoom, step)) {
         waiting.push(r);
         continue;
       }
@@ -73,9 +85,7 @@ export class JunctionRules {
       };
       r.car.crossing = crossing;
       this.crossings.push(crossing);
-      entered++;
     }
-    return entered;
   }
 
   /** The first car in each lane, if it is ready to go, in order of turn. */
@@ -84,7 +94,7 @@ export class JunctionRules {
     for (const { lane, leg } of this.arrivals) {
       const car = this.queues.get(lane)!.find((c) => !c.crossing);
       if (!car) continue;
-      const request = this.describe(car, leg);
+      const request = this.describe(car, leg, step);
       if (!request) continue;
       if (leg.mustStop) {
         if (car.stoppedAt === undefined && car.v < STOPPED && request.gap < 2) car.stoppedAt = step;
@@ -99,18 +109,20 @@ export class JunctionRules {
     }
     return ready.sort(
       (a, b) =>
-        rank(a) - rank(b) || a.car.askedAt! - b.car.askedAt! || a.car.id - b.car.id,
+        a.rank - b.rank || a.car.askedAt! - b.car.askedAt! || a.car.id - b.car.id,
     );
   }
 
-  private describe(car: Car, leg: Leg): Request | undefined {
+  private describe(car: Car, leg: Leg, step: number): Request | undefined {
     const next = car.route.segments[car.part + 1];
     if (next?.kind !== 'connector') return undefined;
     const startsAt = car.route.starts[car.part + 1]!;
-    return { car, connector: next, leg, startsAt, gap: startsAt - car.d };
+    const waited = car.askedAt === undefined ? 0 : (step - car.askedAt) * this.stepSeconds;
+    const rank = waited > COURTESY ? -1 : usualRank(next, leg);
+    return { car, connector: next, leg, startsAt, gap: startsAt - car.d, rank };
   }
 
-  private mustWait(r: Request, waiting: readonly Request[], noRoom: ReadonlySet<Car>): boolean {
+  private mustWait(r: Request, waiting: readonly Request[], noRoom: ReadonlySet<Car>, step: number): boolean {
     // Take turns: do not jump ahead of someone who was here first.
     for (const w of waiting) {
       if (r.connector.conflicts.has(w.connector)) return true;
@@ -119,9 +131,7 @@ export class JunctionRules {
     for (const c of this.crossings) {
       const mine = r.connector.conflicts.get(c.connector);
       if (!mine) continue;
-      const theirs = c.connector.conflicts.get(r.connector)!;
-      const clearAt = c.startsAt + (mine.kind === 'merge' ? theirs.start + STANDING_GAP : theirs.end + CLEAR_BEHIND) + CAR_LENGTH;
-      const theirTime = timeToCover(clearAt - c.car.d, c.car.v, c.connector.speed);
+      const theirTime = timeToCover(c.startsAt + clearPoint(r.connector, c.connector) - c.car.d, c.car.v, c.connector.speed) + SPARE;
       const myTime = timeToCover(r.gap + mine.start - HOLD_BACK, r.car.v, r.connector.speed);
       if (theirTime > myTime) return true;
     }
@@ -130,8 +140,8 @@ export class JunctionRules {
       if (leg.mustStop || lane === r.connector.from) continue;
       for (const car of this.queues.get(lane)!) {
         if (car.crossing) continue;
-        const other = this.describe(car, leg);
-        if (other && !noRoom.has(car) && yields(r, other) && !this.fitsBefore(r, other)) return true;
+        const other = this.describe(car, leg, step);
+        if (other && !noRoom.has(car) && r.rank > other.rank && !this.fitsBefore(r, other)) return true;
         // Whoever is behind a waiting car is not coming yet. Without this, two
         // facing left turns would each wait forever for the car behind the other.
         if (car.v < HELD_UP) break;
@@ -168,31 +178,37 @@ export class JunctionRules {
   }
 }
 
-/**
- * Lower goes first: straight on, then right turns, then left turns, then anyone
- * at a stop sign. Within a rank, first come, first served. Because this is one
- * single order, cars can never end up waiting for each other in a circle.
- */
-function rank(r: Request): number {
-  if (r.leg.mustStop) return 3;
-  if (Math.abs(r.connector.turn) <= STRAIGHT) return 0;
-  return r.connector.turn > 0 ? 1 : 2;
+function usualRank(connector: Connector, leg: Leg): number {
+  if (leg.mustStop) return 3;
+  if (Math.abs(connector.turn) <= STRAIGHT) return 0;
+  return connector.turn > 0 ? 1 : 2;
 }
 
-/** True if `a` gives way to `b` when both want to go. */
-const yields = (a: Request, b: Request): boolean => rank(a) > rank(b);
+/**
+ * How far along `first` a car must be before one on `second` can carry on into
+ * the stretch where they conflict. When both join the same lane, that is far
+ * enough ahead to fall in behind it. Otherwise it must be past completely.
+ */
+function clearPoint(second: Connector, first: Connector): number {
+  const mine = second.conflicts.get(first)!;
+  const theirs = first.conflicts.get(second)!;
+  if (mine.kind !== 'merge') return theirs.end + CLEAR_BEHIND + CAR_LENGTH;
+  const stretch = second.path.length - mine.start;
+  return Math.max(theirs.start, first.path.length - stretch) + CAR_LENGTH + STANDING_GAP;
+}
+
+/** Is `other` far enough along for `crossing` to carry on past where they conflict? */
+export const isClear = (crossing: Crossing, other: Crossing): boolean =>
+  other.done || other.car.d - other.startsAt >= clearPoint(crossing.connector, other.connector);
 
 /** Top speed allowed by the cars this one must give way to while crossing. */
 export function yieldingSpeed(crossing: Crossing): number {
   let limit = Infinity;
   const s = crossing.car.d - crossing.startsAt;
   for (const other of crossing.yieldsTo) {
-    if (other.done) continue;
-    const mine = crossing.connector.conflicts.get(other.connector)!;
-    const theirs = other.connector.conflicts.get(crossing.connector)!;
-    const front = other.car.d - other.startsAt;
-    if (mine.kind === 'merge' ? front >= theirs.start : front - CAR_LENGTH >= theirs.end + CLEAR_BEHIND) continue;
-    limit = Math.min(limit, approachSpeed(Math.max(mine.start - HOLD_BACK, 0) - s));
+    if (isClear(crossing, other)) continue;
+    const { start } = crossing.connector.conflicts.get(other.connector)!;
+    limit = Math.min(limit, approachSpeed(Math.max(start - HOLD_BACK, 0) - s));
   }
   return limit;
 }

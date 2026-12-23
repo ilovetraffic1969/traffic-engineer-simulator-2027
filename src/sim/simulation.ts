@@ -2,15 +2,16 @@ import type { Junction, Lane, Network, Segment } from '../road/network';
 import { LayoutError } from '../road/layout';
 import { findRoutes, type Route } from '../road/routes';
 import { CAR_LENGTH, leftInSegment, segmentOf, type Car } from './car';
-import { JunctionRules, yieldingSpeed } from './junction-rules';
-import { ACCELERATION, approachSpeed, follow, HARDEST_BRAKING, STANDING_GAP } from './motion';
+import { isClear, JunctionRules, yieldingSpeed } from './junction-rules';
+import { ACCELERATION, approachSpeed, follow, HARDEST_BRAKING, HEADWAY, STANDING_GAP } from './motion';
 import { mixSeed, randomFrom } from './random';
 
 export const STEP_SECONDS = 1 / 30;
 /** Farthest ahead a driver looks, in meters. */
 const LOOK_AHEAD = 80;
-/** Seconds without anyone moving on before the run is called off. */
-const GRIDLOCK_SECONDS = 60;
+/** Seconds one car can stand still before the run is called off. */
+const GRIDLOCK_SECONDS = 240;
+const MOVING = 0.1;
 
 export interface Options {
   /** Multiplies every traffic volume. */
@@ -24,7 +25,10 @@ export interface Stats {
   /** Cars that could not get onto the map because of a backup. */
   waitingToEnter: number;
   finished: number;
-  /** Average seconds lost per finished car, compared with an empty road. */
+  /**
+   * Average seconds lost per car so far, compared with an empty road. Counts
+   * cars still driving or waiting to enter, so a backup cannot hide.
+   */
   averageDelay: number;
 }
 
@@ -51,7 +55,6 @@ export class Simulation {
   private nextId = 0;
   private finished = 0;
   private totalDelay = 0;
-  private lastProgress = 0;
 
   constructor(
     readonly network: Network,
@@ -64,12 +67,24 @@ export class Simulation {
   }
 
   get stats(): Stats {
+    const now = this.step;
+    let lost = this.totalDelay;
+    let waitingToEnter = 0;
+    for (const car of this.cars) {
+      const share = Math.min(1, car.d / car.route.length);
+      lost += Math.max(0, (now - car.dueAt) * STEP_SECONDS - car.route.freeTime * share);
+    }
+    for (const { waiting } of this.sources) {
+      waitingToEnter += waiting.length;
+      for (const arrival of waiting) lost += (now - arrival.step) * STEP_SECONDS;
+    }
+    const count = this.finished + this.cars.length + waitingToEnter;
     return {
       seconds: this.step * STEP_SECONDS,
       driving: this.cars.length,
-      waitingToEnter: this.sources.reduce((n, s) => n + s.waiting.length, 0),
+      waitingToEnter: waitingToEnter,
       finished: this.finished,
-      averageDelay: this.finished === 0 ? 0 : this.totalDelay / this.finished,
+      averageDelay: count === 0 ? 0 : lost / count,
     };
   }
 
@@ -80,14 +95,13 @@ export class Simulation {
   private tick(): void {
     this.step++;
     this.addCars();
-    for (const r of this.rules) if (r.update(this.step) > 0) this.lastProgress = this.step;
+    for (const r of this.rules) r.update(this.step);
     // Everyone decides from the same moment, and only then does anyone move.
     for (const car of this.cars) car.acceleration = this.decide(car);
     for (const car of this.cars) this.move(car);
     this.removeFinished();
-    const stuck = (this.step - this.lastProgress) * STEP_SECONDS > GRIDLOCK_SECONDS;
-    if (stuck && this.cars.length > 0) this.status = 'gridlock';
-    if (this.cars.length === 0) this.lastProgress = this.step;
+    const longAgo = this.step - GRIDLOCK_SECONDS / STEP_SECONDS;
+    if (this.cars.some((car) => car.movedAt < longAgo)) this.status = 'gridlock';
   }
 
   /**
@@ -131,13 +145,15 @@ export class Simulation {
         const queue = this.queues.get(route.segments[0]!)!;
         const ahead = queue[queue.length - 1];
         const room = ahead ? ahead.d - CAR_LENGTH : Infinity;
-        if (room < STANDING_GAP * 2) continue;
+        // Wait for enough space to join at the speed of the car ahead.
+        if (room < STANDING_GAP * 2 + (ahead?.v ?? 0) * HEADWAY) continue;
         if (!best || queue.length < best.count) best = { route, room, ahead, count: queue.length };
       }
       if (!best) continue;
       source.waiting.shift();
       const speed = best.route.segments[0]!.speed;
-      const safe = best.ahead ? approachSpeed(best.room - STANDING_GAP, best.ahead.v) : speed;
+      const space = best.room - STANDING_GAP;
+      const safe = best.ahead ? Math.min(space / HEADWAY, approachSpeed(space, best.ahead.v)) : speed;
       const car: Car = {
         id: arrival.id,
         route: best.route,
@@ -147,6 +163,7 @@ export class Simulation {
         v: Math.min(speed, safe),
         acceleration: 0,
         dueAt: arrival.step,
+        movedAt: this.step,
         stoppedAt: undefined,
         askedAt: undefined,
         crossing: undefined,
@@ -158,22 +175,27 @@ export class Simulation {
 
   private decide(car: Car): number {
     const segment = segmentOf(car);
-    let limit = segment.speed;
+    const limit = segment.speed;
+    // The most this car may do right now, given what is coming up.
+    let cap = car.crossing ? yieldingSpeed(car.crossing) : Infinity;
 
     // Slow down in time for turns ahead.
     let ahead = leftInSegment(car);
     for (let i = car.part + 1; i < car.route.segments.length && ahead < LOOK_AHEAD; i++) {
       const next = car.route.segments[i]!;
-      if (next.speed < segment.speed) limit = Math.min(limit, approachSpeed(ahead, next.speed));
+      if (next.speed < segment.speed) cap = Math.min(cap, approachSpeed(ahead, next.speed));
       ahead += next.path.length;
+    }
+    if (segment.kind === 'lane') {
+      const s = car.d - car.route.starts[car.part]!;
+      for (const bend of segment.bends) if (s < bend.end) cap = Math.min(cap, approachSpeed(bend.start - s, bend.speed));
     }
 
     let acceleration = follow(car.v, limit);
     const leader = this.leaderOf(car);
     if (leader) acceleration = Math.min(acceleration, follow(car.v, limit, leader.gap, leader.v));
 
-    // Stop at the line until cleared, and give way inside the junction.
-    let cap = car.crossing ? yieldingSpeed(car.crossing) : Infinity;
+    // Stop at the line until cleared.
     if (segment.kind === 'lane' && !this.clearedFor(car) && car.part + 1 < car.route.segments.length) {
       cap = Math.min(cap, approachSpeed(leftInSegment(car) - 0.3));
     }
@@ -229,9 +251,7 @@ export class Simulation {
           continue;
         }
         if (!car.crossing?.yieldsTo.includes(other)) continue;
-        const conflict = connector.conflicts.get(other.connector)!;
-        const entry = other.connector.conflicts.get(connector)!.start;
-        if (conflict.kind === 'merge' && theirs >= entry) {
+        if (connector.to === other.connector.to && isClear(car.crossing, other)) {
           // Joining the same lane: fall in behind, measured from where they join.
           const gap = connector.path.length - mine - (other.connector.path.length - theirs) - CAR_LENGTH;
           consider(gap, other.car.v);
@@ -245,6 +265,7 @@ export class Simulation {
     car.previousD = car.d;
     car.v = Math.max(0, car.v + car.acceleration * STEP_SECONDS);
     car.d += car.v * STEP_SECONDS;
+    if (car.v > MOVING) car.movedAt = this.step;
     while (car.part + 1 < car.route.segments.length && leftInSegment(car) <= 0) {
       const queue = this.queues.get(segmentOf(car))!;
       queue.splice(queue.indexOf(car), 1);
@@ -266,7 +287,6 @@ export class Simulation {
       this.cars.splice(i, 1);
       this.finished++;
       this.totalDelay += Math.max(0, (this.step - car.dueAt) * STEP_SECONDS - car.route.freeTime - CAR_LENGTH / segmentOf(car).speed);
-      this.lastProgress = this.step;
     }
   }
 }

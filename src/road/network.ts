@@ -22,6 +22,14 @@ export interface Lane {
   speed: number;
   /** Ways out of this lane, across the junction at its end. */
   exits: Connector[];
+  /** Stretches where the road curves and cars slow down. */
+  bends: Bend[];
+}
+
+export interface Bend {
+  start: number;
+  end: number;
+  speed: number;
 }
 
 /** A path across a junction, from one lane to another. */
@@ -145,6 +153,7 @@ export function buildNetwork(layout: Layout): Network {
     const line = trimLine(road.line, setbacks.get(key(road, road.from)) ?? 0, setbacks.get(key(road, road.to)) ?? 0);
     const make = (specs: LaneSpec[], points: Vec[], fromNode: string, toNode: string, tag: string): void => {
       specs.forEach((_, i) => {
+        const path = new Path(offsetLine(points, LANE_WIDTH * (i + 0.5)));
         const lane: Lane = {
           kind: 'lane',
           id: `${road.id}/${tag}${i}`,
@@ -152,9 +161,10 @@ export function buildNetwork(layout: Layout): Network {
           road,
           fromNode,
           toNode,
-          path: new Path(offsetLine(points, LANE_WIDTH * (i + 0.5))),
+          path,
           speed: road.speed,
           exits: [],
+          bends: findBends(path, road.speed),
         };
         lanes.push(lane);
         legAt(junctions, fromNode, road)?.leaving.push(lane);
@@ -171,6 +181,20 @@ export function buildNetwork(layout: Layout): Network {
     findConflicts(junction.connectors);
   }
   return { layout, lanes, connectors, junctions };
+}
+
+function findBends(path: Path, limit: number): Bend[] {
+  const bends: Bend[] = [];
+  for (let s = 0; s <= path.length; s++) {
+    const speed = snap(Math.sqrt(CORNERING * path.radiusAt(s)));
+    if (speed >= limit) continue;
+    const last = bends[bends.length - 1];
+    if (last && s - last.end <= 1) {
+      last.end = s;
+      last.speed = Math.min(last.speed, speed);
+    } else bends.push({ start: s, end: s, speed });
+  }
+  return bends;
 }
 
 const feet = (meters: number): number => Math.ceil(meters / 0.3048);

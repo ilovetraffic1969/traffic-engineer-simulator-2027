@@ -107,7 +107,7 @@ function frame(now: number): void {
     const steps = Math.min(MAX_STEPS, Math.floor(owed));
     sim.advance(steps);
     owed = Math.min(1, owed - steps);
-    if (isStuck(sim)) say('Gridlock! Nobody can move. Tap Restart to try again.');
+    if (isStuck(sim)) say('Gridlock! Some cars can no longer move. Tap Restart to try again.');
   }
   view.draw(sim, Math.min(1, owed));
   showStats();

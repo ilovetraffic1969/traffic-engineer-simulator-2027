@@ -3,7 +3,10 @@ export const ACCELERATION = 2;
 export const COMFORTABLE_BRAKING = 2.5;
 export const HARDEST_BRAKING = 8;
 export const STANDING_GAP = 2;
-const HEADWAY = 1.2;
+/** Seconds of space drivers like to keep to the car ahead. */
+export const HEADWAY = 1.2;
+/** Gentle braking, used when a close car ahead is already pulling away. */
+const EASE_OFF = -1;
 
 /**
  * Acceleration when following the car ahead, or on an open road if there is
@@ -16,7 +19,9 @@ export function follow(v: number, limit: number, gap = Infinity, leaderSpeed = 0
   const closing = (v * (v - leaderSpeed)) / (2 * Math.sqrt(ACCELERATION * COMFORTABLE_BRAKING));
   const wanted = STANDING_GAP + Math.max(0, v * HEADWAY + closing);
   const crowding = wanted / Math.max(gap, 0.1);
-  return ACCELERATION * (open - crowding * crowding);
+  const acceleration = ACCELERATION * (open - crowding * crowding);
+  const pullingAway = leaderSpeed > v && gap > STANDING_GAP / 2;
+  return pullingAway ? Math.max(EASE_OFF, acceleration) : acceleration;
 }
 
 /** The fastest speed from which a car can still slow to `target` within `gap`. */

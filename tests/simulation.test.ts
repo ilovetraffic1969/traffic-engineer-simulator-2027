@@ -116,6 +116,60 @@ test('at an all-way stop, conflicting cars go in the order they stopped', () => 
   expect(compared).toBeGreaterThan(20);
 });
 
+describe('nobody waits forever', () => {
+  test.each(networks)('on $name, everyone at the front of a jam gets a turn', ({ build }) => {
+    const sim = new Simulation(build(), { volume: 5 });
+    let longest = 0;
+    for (let i = 0; i < 15 * MINUTE; i++) {
+      sim.advance();
+      for (const c of sim.cars) if (c.askedAt !== undefined && !c.crossing) longest = Math.max(longest, (sim.step - c.askedAt) / 30);
+    }
+    expect(sim.status).toBe('running');
+    expect(longest).toBeLessThan(100);
+  });
+});
+
+test.each(networks)('on $name, cars rarely brake hard', ({ build }) => {
+  const sim = new Simulation(build(), { volume: 2.5 });
+  const hard = new Set<number>();
+  for (let i = 0; i < 10 * MINUTE; i++) {
+    sim.advance();
+    for (const c of sim.cars) if (c.acceleration < -4.5 && c.v > 1) hard.add(c.id);
+  }
+  expect(sim.stats.finished).toBeGreaterThan(100);
+  expect(hard.size / sim.stats.finished).toBeLessThan(0.03);
+});
+
+test.each([60, 90, 120])('cars slow down for a %s degree bend and stay in their lanes', (angle) => {
+  const layout: any = star([0, 120, 240], { perHour: 150 });
+  // Bend the first road partway along, and put its end where the bend leads.
+  const r = ((angle - 0) * Math.PI) / 180;
+  layout.nodes[1] = { id: 'leg0', xFt: Math.sin(r) * 300, yFt: -300 - Math.cos(r) * 300 };
+  layout.roads[0].viaFt = [[0, -300]];
+  const network = buildNetwork(parseLayout(layout));
+  const sim = new Simulation(network);
+  let quickest = 0;
+  for (let i = 0; i < 6 * MINUTE; i++) {
+    sim.advance();
+    if (i % 5 === 0 && findOverlap(sim.cars)) throw new Error('Cars touch');
+    for (const c of sim.cars) {
+      const s = segmentOf(c);
+      if (s.kind !== 'lane') continue;
+      const at = c.d - c.route.starts[c.part]!;
+      for (const b of s.bends) if (at > b.start && at < b.end) quickest = Math.max(quickest, c.v / b.speed);
+    }
+  }
+  expect(quickest).toBeGreaterThan(0.5);
+  expect(quickest).toBeLessThan(1.1);
+});
+
+test('average delay counts cars stuck in a backup', () => {
+  const sim = starSim([0, 90, 180, 270], { perHour: 400 });
+  sim.advance(10 * MINUTE);
+  expect(sim.stats.waitingToEnter).toBeGreaterThan(100);
+  expect(sim.stats.averageDelay).toBeGreaterThan(150);
+});
+
 describe('results are repeatable', () => {
   const snapshot = (sim: Simulation): string =>
     JSON.stringify([sim.stats, sim.cars.map((c) => [c.id, c.part, c.d, c.v])]);

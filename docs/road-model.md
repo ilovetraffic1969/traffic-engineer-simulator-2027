@@ -80,6 +80,8 @@ Six legs at 0, 90, 124, 180, 270 and 305 degrees. They need no special handling:
 - A car on a road without a stop sign has priority. Stopped cars wait for a gap.
 - Between two cars that both have priority, straight on goes before a right turn,
   and a right turn before a left. If they are alike, the first to arrive goes.
+- A driver kept at the line for a minute is let in by the others, whatever the
+  signs say. Otherwise a side road beside endless traffic would never move.
 - No car enters unless there is room for it on the far side.
 - Each car that enters gives way to the conflicting cars that entered before it.
   That order can never form a loop, so a junction cannot lock up from the inside.
@@ -87,6 +89,8 @@ Six legs at 0, 90, 124, 180, 270 and 305 degrees. They need no special handling:
 ## Limits
 
 - Two roads meeting at less than 20 degrees are rejected with an error.
+- A road may bend by up to 120 degrees at one point. Cars slow down for bends.
+- Roads may only cross at a junction. There are no bridges.
 - Cars do not change lanes along a road. They pick a suitable lane at the start.
 - Distances in level files are in feet and speeds in miles per hour. The
   simulation uses meters and seconds.

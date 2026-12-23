@@ -10,7 +10,12 @@ export interface Route {
   freeTime: number;
 }
 
-const cost = (s: Segment): number => s.path.length / s.speed;
+/** Seconds to drive a segment on an empty road. */
+function cost(s: Segment): number {
+  let seconds = s.path.length / s.speed;
+  if (s.kind === 'lane') for (const b of s.bends) seconds += (b.end - b.start) * (1 / b.speed - 1 / s.speed);
+  return seconds;
+}
 
 /**
  * The quickest trip from each lane that leaves `from` and can reach `to`.

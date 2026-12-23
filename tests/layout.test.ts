@@ -44,6 +44,10 @@ describe('mistakes in a level file are explained', () => {
     ['a lane that exits to a missing road', (l) => (l.roads[0].backward = [{ exits: ['mars'] }]), 'exits to "mars"'],
     ['a road too short for its junction', (l) => (l.nodes[1].distanceFt = 25), 'its junctions need it to be at least'],
     ['traffic that cannot get there', (l) => (l.roads[1].forward = 0), 'cannot reach "leg1"'],
+    ['a road that doubles back', (l) => (l.roads[0].viaFt = [[0, -300], [0, -200]]), 'doubles back on itself'],
+    ['a bend with no room', (l) => (l.roads[0].viaFt = [[0, -300], [15, -300], [15, -330]]), 'bend too close'],
+    ['roads that cross without a junction', (l) => ((l.nodes[1] = { id: 'leg0', xFt: 300, yFt: 200 }), (l.roads[0].viaFt = [[0, -200], [250, -200]])), 'cross where there is no junction'],
+    ['a node placed two ways', (l) => (l.nodes[1].xFt = 5), 'Use one way of placing it or the other'],
   ])('%s', (_, change, expected) => {
     expect(problemsAfter(change)).toContain(expected);
   });
@@ -51,6 +55,18 @@ describe('mistakes in a level file are explained', () => {
   test('roads that meet at too narrow an angle', () => {
     expect(problemsAfter(() => {}, [0, 12, 180])).toContain('meet at 12.0 degrees');
     expect(problemsAfter(() => {}, [5, 180, 350])).toContain('meet at 15.0 degrees');
+  });
+
+  test('a bend inside the junction', () => {
+    const bend = (l: any): void => {
+      l.nodes[1].bearing = 10;
+      l.roads[0].viaFt = [[0, -55]];
+    };
+    expect(problemsAfter(bend, [0, 40, 180])).toContain('bends too close to "center"');
+  });
+
+  test('roads exactly at the limit are allowed', () => {
+    expect(() => parseLayout(star(Array.from({ length: 18 }, (_, i) => i * 20)))).not.toThrow();
   });
 
   test('a file that is not an object', () => {

@@ -18,6 +18,8 @@ export interface Car {
   acceleration: number;
   /** Step at which the car was due to appear. */
   dueAt: number;
+  /** Step at which it was last moving. */
+  movedAt: number;
   /** Step at which it made a full stop at the junction ahead. */
   stoppedAt: number | undefined;
   /** Step at which it first asked to enter the junction ahead. */

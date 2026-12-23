@@ -1,4 +1,5 @@
-import { along, bearingOf, distance, fromBearing, normalizeDegrees, sub, vec, type Vec } from './vec';
+import { roundBends } from './path';
+import { along, bearingOf, cross, distance, dot, fromBearing, normalizeDegrees, sub, turnBetween, vec, type Vec } from './vec';
 
 /** What a level file says about its roads and traffic. See docs/road-model.md. */
 export interface Layout {
@@ -42,6 +43,11 @@ export const MIN_ANGLE = 20;
 const FEET = 0.3048;
 const MPH = 0.44704;
 const MAX_LANES = 4;
+const SHARPEST_BEND = 120;
+const BEND_RADIUS = 20;
+/** Room needed inside a bend, on top of the width of the lanes. */
+const BEND_ROOM = 5;
+const WIDEST_LANE = 3.5;
 
 /** Lists everything wrong with a level file at once, in plain words. */
 export class LayoutError extends Error {
@@ -116,6 +122,9 @@ export function parseLayout(data: unknown): Layout {
     const later: Json[] = [];
     for (const n of waiting) {
       const where = `Node "${String(n.id)}"`;
+      if (n.from !== undefined && (n.xFt !== undefined || n.yFt !== undefined)) {
+        fail(`${where} has both "from" and "xFt"/"yFt". Use one way of placing it or the other.`);
+      }
       if (n.from === undefined) {
         const x = number(n, 'xFt', where, -20000, 20000);
         const y = number(n, 'yFt', where, -20000, 20000);
@@ -191,7 +200,20 @@ export function parseLayout(data: unknown): Layout {
     if (!a || !b) return;
     const line = [a, ...via, b];
     if (line.some((p, k) => k > 0 && distance(p, line[k - 1]!) < 1)) return fail(`${where} has two points in the same place.`);
-    roads.push({ id: roadId, name: roadName, from, to, line, speed, forward, backward });
+    for (let k = 1; k < line.length - 1; k++) {
+      const turn = Math.abs(turnBetween(bearingOf(sub(line[k]!, line[k - 1]!)), bearingOf(sub(line[k + 1]!, line[k]!))));
+      if (turn > SHARPEST_BEND) return fail(`${where} doubles back on itself, turning ${turn.toFixed(0)} degrees at one point. The most allowed is ${SHARPEST_BEND}.`);
+    }
+    const width = Math.max(forward.length, backward.length) * WIDEST_LANE;
+    const rounded = roundBends(line, BEND_RADIUS + width);
+    if (rounded.tightest < width + BEND_ROOM) return fail(`${where} has a bend too close to another bend or to its end. Move the points farther apart.`);
+    roads.push({ id: roadId, name: roadName, from, to, line: rounded.line, speed, forward, backward });
+  });
+  roads.forEach((a, i) => {
+    for (const b of roads.slice(i + 1)) {
+      const shared = [a.from, a.to].filter((n) => n === b.from || n === b.to).map((n) => nodes.get(n)!);
+      if (crossAway(a.line, b.line, shared)) fail(`Roads "${a.id}" and "${b.id}" cross where there is no junction. Add a node there, or move one of them.`);
+    }
   });
 
   // Angles between roads at each node
@@ -204,8 +226,9 @@ export function parseLayout(data: unknown): Layout {
     legs.forEach((leg, i) => {
       const next = legs[(i + 1) % legs.length]!;
       const angle = normalizeDegrees(next.bearing - leg.bearing);
-      if (angle < MIN_ANGLE) {
-        fail(`At "${nodeId}", roads "${leg.road.id}" and "${next.road.id}" meet at ${angle.toFixed(1)} degrees. The least allowed is ${MIN_ANGLE}.`);
+      if (angle < MIN_ANGLE - 0.01) {
+        const shown = (Math.floor(angle * 10) / 10).toFixed(1);
+        fail(`At "${nodeId}", roads "${leg.road.id}" and "${next.road.id}" meet at ${shown} degrees. The least allowed is ${MIN_ANGLE}.`);
       }
     });
   }
@@ -265,4 +288,25 @@ export function parseLayout(data: unknown): Layout {
 export function legBearing(road: RoadSpec, node: string): number {
   const line = road.from === node ? road.line : [...road.line].reverse();
   return bearingOf(sub(line[1]!, line[0]!));
+}
+
+/** Do two lines cross anywhere other than at the nodes they share? */
+function crossAway(a: readonly Vec[], b: readonly Vec[], shared: readonly Vec[]): boolean {
+  for (let i = 1; i < a.length; i++) {
+    const p = a[i - 1]!;
+    const r = sub(a[i]!, p);
+    for (let j = 1; j < b.length; j++) {
+      const q = b[j - 1]!;
+      const s = sub(b[j]!, q);
+      const den = cross(r, s);
+      const gap = sub(q, p);
+      if (Math.abs(den) < 1e-6 * Math.sqrt(dot(r, r) * dot(s, s))) continue;
+      const t = cross(gap, s) / den;
+      const u = cross(gap, r) / den;
+      if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+      const at = along(p, r, t);
+      if (shared.every((n) => distance(n, at) > 1)) return true;
+    }
+  }
+  return false;
 }
