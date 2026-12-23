@@ -1,12 +1,8 @@
+import type { Palette } from './palette';
 import { LANE_WIDTH, type Connector, type Junction, type Leg, type Network } from '../road/network';
 import { offsetLine } from '../road/path';
 import { along, distance, fromBearing, lerp, rightOf, sub, unit, type Vec } from '../road/vec';
 
-const GROUND = '#d9dcc3';
-const CURB = '#b9b7a8';
-const ASPHALT = '#5b6166';
-const WHITE = '#f4f2ea';
-const YELLOW = '#eebf4b';
 const CURB_WIDTH = 0.6;
 
 const trace = (ctx: CanvasRenderingContext2D, points: readonly Vec[]): void => {
@@ -24,16 +20,16 @@ const stroke = (ctx: CanvasRenderingContext2D, points: readonly Vec[], width: nu
 };
 
 /** Everything that does not move. Drawn once, then reused every frame. */
-export function drawRoads(ctx: CanvasRenderingContext2D, network: Network): void {
+export function drawRoads(ctx: CanvasRenderingContext2D, network: Network, colors: Palette): void {
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'round';
   // Curbs first and pavement on top, so roads flow into junctions with no seams.
-  pave(ctx, network, CURB, CURB_WIDTH);
-  pave(ctx, network, ASPHALT, 0);
-  for (const road of network.layout.roads) markRoad(ctx, network, road.id);
-  for (const j of network.junctions) for (const leg of j.legs) markStopLine(ctx, j, leg);
-  for (const j of network.junctions) for (const leg of j.legs) if (leg.mustStop && leg.arriving.length > 0) stopSign(ctx, j, leg);
-  nameRoads(ctx, network);
+  pave(ctx, network, colors.curb, CURB_WIDTH);
+  pave(ctx, network, colors.asphalt, 0);
+  for (const road of network.layout.roads) markRoad(ctx, network, road.id, colors);
+  for (const j of network.junctions) for (const leg of j.legs) markStopLine(ctx, j, leg, colors);
+  for (const j of network.junctions) for (const leg of j.legs) if (leg.mustStop && leg.arriving.length > 0) stopSign(ctx, j, leg, colors);
+  nameRoads(ctx, network, colors);
 }
 
 function pave(ctx: CanvasRenderingContext2D, network: Network, color: string, extra: number): void {
@@ -53,33 +49,39 @@ function pave(ctx: CanvasRenderingContext2D, network: Network, color: string, ex
   for (const lane of network.lanes) stroke(ctx, lane.path.points, LANE_WIDTH + extra * 2 + 0.05, color);
 }
 
-function markRoad(ctx: CanvasRenderingContext2D, network: Network, id: string): void {
+function markRoad(ctx: CanvasRenderingContext2D, network: Network, id: string, colors: Palette): void {
   const lanes = network.lanes.filter((l) => l.road.id === id);
   const forward = lanes.filter((l) => l.fromNode === l.road.from);
   const backward = lanes.filter((l) => l.fromNode !== l.road.from);
   for (const group of [forward, backward]) {
     for (const lane of group.slice(1)) {
-      stroke(ctx, offsetLine(lane.path.points, -LANE_WIDTH / 2), 0.18, WHITE, [3, 4]);
+      stroke(ctx, offsetLine(lane.path.points, -LANE_WIDTH / 2), 0.18, colors.paint, [3, 4]);
     }
   }
   const inner = forward[0];
   if (inner && backward.length > 0) {
-    for (const side of [-0.2, 0.2]) stroke(ctx, offsetLine(inner.path.points, -LANE_WIDTH / 2 + side), 0.16, YELLOW);
+    for (const side of [-0.2, 0.2]) stroke(ctx, offsetLine(inner.path.points, -LANE_WIDTH / 2 + side), 0.16, colors['center-line']);
   }
 }
 
-function markStopLine(ctx: CanvasRenderingContext2D, junction: Junction, leg: Leg): void {
+function markStopLine(ctx: CanvasRenderingContext2D, junction: Junction, leg: Leg, colors: Palette): void {
   if (junction.legs.length < 3 || leg.arriving.length === 0) return;
+  const solid = leg.mustStop || junction.lights !== undefined;
   const out = fromBearing(leg.bearing);
   const at = along(junction.center, out, leg.setback + 0.3);
   const left = along(at, rightOf(out), -0.4);
   const right = along(at, rightOf(out), -LANE_WIDTH * leg.arriving.length + 0.3);
-  stroke(ctx, [left, right], leg.mustStop ? 0.6 : 0.25, WHITE, leg.mustStop ? [] : [0.6, 0.5]);
+  stroke(ctx, [left, right], solid ? 0.6 : 0.25, colors.paint, solid ? [] : [0.6, 0.5]);
 }
 
-function stopSign(ctx: CanvasRenderingContext2D, junction: Junction, leg: Leg): void {
+/** Beside the stop line, on the driver's right. */
+export function signPost(junction: Junction, leg: Leg): Vec {
   const out = fromBearing(leg.bearing);
-  const p = along(along(junction.center, out, leg.setback + 2), rightOf(out), -LANE_WIDTH * leg.arriving.length - 2.6);
+  return along(along(junction.center, out, leg.setback + 2), rightOf(out), -LANE_WIDTH * leg.arriving.length - 2.8);
+}
+
+function stopSign(ctx: CanvasRenderingContext2D, junction: Junction, leg: Leg, colors: Palette): void {
+  const p = signPost(junction, leg);
   const octagon = (r: number): void => {
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
@@ -89,22 +91,22 @@ function stopSign(ctx: CanvasRenderingContext2D, junction: Junction, leg: Leg): 
     ctx.closePath();
     ctx.fill();
   };
-  ctx.fillStyle = WHITE;
+  ctx.fillStyle = colors.paint;
   octagon(2.1);
-  ctx.fillStyle = '#b8261b';
+  ctx.fillStyle = colors['stop-sign'];
   octagon(1.85);
-  ctx.fillStyle = WHITE;
+  ctx.fillStyle = colors.paint;
   ctx.font = '700 1.25px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('STOP', p.x, p.y + 0.05);
 }
 
-function nameRoads(ctx: CanvasRenderingContext2D, network: Network): void {
+function nameRoads(ctx: CanvasRenderingContext2D, network: Network, colors: Palette): void {
   ctx.font = '600 3.4px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#4d5140';
+  ctx.fillStyle = colors['map-ink'];
   for (const road of network.layout.roads) {
     // Beside the outer half of the road, clear of the junction.
     const a = road.line[road.line.length - 2]!;
@@ -125,7 +127,7 @@ function nameRoads(ctx: CanvasRenderingContext2D, network: Network): void {
 }
 
 /** Covers the cut ends of the map, so cars slide out from under the edge. */
-export function drawEdges(ctx: CanvasRenderingContext2D, network: Network): void {
+export function drawEdges(ctx: CanvasRenderingContext2D, network: Network, colors: Palette): void {
   for (const road of network.layout.roads) {
     for (const [node, line] of [[road.from, road.line], [road.to, [...road.line].reverse()]] as const) {
       if (network.junctions.some((j) => j.id === node)) continue;
@@ -135,17 +137,17 @@ export function drawEdges(ctx: CanvasRenderingContext2D, network: Network): void
       const right = rightOf(out);
       ctx.beginPath();
       trace(ctx, [along(end, right, half), along(end, right, -half), along(along(end, right, -half), out, 9), along(along(end, right, half), out, 9)]);
-      ctx.fillStyle = GROUND;
+      ctx.fillStyle = colors.ground;
       ctx.fill();
-      stroke(ctx, [along(end, right, half), along(end, right, -half)], 0.8, '#9da087');
+      stroke(ctx, [along(end, right, half), along(end, right, -half)], 0.8, colors['map-edge']);
     }
   }
 }
 
-export function drawPaths(ctx: CanvasRenderingContext2D, connectors: readonly Connector[]): void {
+export function drawPaths(ctx: CanvasRenderingContext2D, connectors: readonly Connector[], color: string): void {
   ctx.lineCap = 'round';
   for (const c of connectors) {
-    stroke(ctx, c.path.points, 0.45, '#8fd3ff');
+    stroke(ctx, c.path.points, 0.45, color);
     const end = c.path.length;
     const tip = c.path.at(end);
     const d = c.path.directionAt(end);
@@ -153,16 +155,16 @@ export function drawPaths(ctx: CanvasRenderingContext2D, connectors: readonly Co
     ctx.beginPath();
     trace(ctx, [tip, along(back, rightOf(d), 0.8), along(back, rightOf(d), -0.8)]);
     ctx.closePath();
-    ctx.fillStyle = '#8fd3ff';
+    ctx.fillStyle = color;
     ctx.fill();
   }
 }
 
 /** A different shape for each kind, so it does not depend on seeing color. */
-export function drawConflicts(ctx: CanvasRenderingContext2D, connectors: readonly Connector[]): void {
+export function drawConflicts(ctx: CanvasRenderingContext2D, connectors: readonly Connector[], colors: Palette): void {
   const drawn = new Set<string>();
   ctx.lineWidth = 0.2;
-  ctx.strokeStyle = '#26211c';
+  ctx.strokeStyle = colors['warning-ink'];
   for (const c of connectors) {
     for (const [other, { kind, point }] of c.conflicts) {
       const key = kind === 'merge' ? c.to.id : [c.id, other.id].sort().join();
@@ -174,7 +176,7 @@ export function drawConflicts(ctx: CanvasRenderingContext2D, connectors: readonl
       else if (kind === 'merge') trace(ctx, [{ x, y: y - 1.1 }, { x: x + 1, y: y + 0.7 }, { x: x - 1, y: y + 0.7 }]);
       else ctx.rect(x - 0.45, y - 0.45, 0.9, 0.9);
       ctx.closePath();
-      ctx.fillStyle = { cross: '#ff6b4a', merge: '#ffd24a', near: '#c79bff' }[kind];
+      ctx.fillStyle = colors[`conflict-${kind}`];
       ctx.fill();
       ctx.stroke();
     }

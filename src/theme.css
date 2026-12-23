@@ -1,0 +1,58 @@
+/*
+  The whole look of the game is set here: colors, corners, type and spacing.
+  The map reads its colors from here too, so nothing needs changing elsewhere.
+*/
+:root {
+  /* Screens and panels */
+  --font: system-ui, sans-serif;
+  --font-title: system-ui, sans-serif;
+  --radius: 10px;
+  --page: #2f3b45;
+  --page-ink: #f7f5ee;
+  --panel: #f6f3e9;
+  --panel-ink: #2b3138;
+  --panel-soft: #63695f;
+  --panel-line: #d8d3c1;
+  --button: #e4dfcd;
+  --button-ink: #2b3138;
+  --main-button: #1f6f54;
+  --main-button-ink: #ffffff;
+  --chosen: #f2c14e;
+  --chosen-ink: #2a2416;
+  --good: #1f6f54;
+  --bad: #a5301f;
+  --star: #d99a14;
+
+  /* Map */
+  --ground: #d9dcc3;
+  --map-edge: #9da087;
+  --map-ink: #4d5140;
+  --curb: #b9b7a8;
+  --asphalt: #5b6166;
+  --paint: #f4f2ea;
+  --center-line: #eebf4b;
+  --stop-sign: #b8261b;
+  --lamp-box: #20262b;
+  --lamp-off: #4a5157;
+  --lamp-red: #ff5a47;
+  --lamp-yellow: #ffcf3f;
+  --lamp-green: #45d483;
+  --path: #8fd3ff;
+  --path-go: #6ff0a6;
+  --conflict-cross: #ff6b4a;
+  --conflict-merge: #ffd24a;
+  --conflict-near: #c79bff;
+  --warning: #ffcf3f;
+  --warning-ink: #26211c;
+  --car-1: #e4572e;
+  --car-2: #2e86ab;
+  --car-3: #f3a712;
+  --car-4: #7bb661;
+  --car-5: #8e5bb5;
+  --car-6: #e8e4da;
+  --car-7: #29b6a8;
+  --car-8: #d6457e;
+  --car-line: #2b2f33;
+  --car-glass: #27343d;
+  --brake-light: #ff3b30;
+}

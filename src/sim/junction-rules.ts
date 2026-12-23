@@ -1,13 +1,16 @@
 import type { Connector, Junction, Lane, Leg } from '../road/network';
+import type { Vec } from '../road/vec';
+import { goesStraight, movementOf, type Light } from '../road/signals';
 import { CAR_LENGTH, type Car, type Crossing, segmentOf } from './car';
 import { approachSpeed, COMFORTABLE_BRAKING, STANDING_GAP, timeToCover } from './motion';
 
 /** Seconds a driver waits after stopping before pulling out. */
 const LOOK_AROUND = 1;
-/** Spare seconds a driver wants before cutting across a car with priority. */
-const SAFE_GAP = 1.5;
-/** Turns gentler than this, in degrees, count as going straight on. */
-const STRAIGHT = 35;
+/**
+ * Spare seconds a driver wants before cutting across a car with priority. It
+ * runs from the first number for a cautious driver to the second for a pushy one.
+ */
+const SAFE_GAP = [3, 0.2] as const;
 /** Slower than this, a car that has not been cleared is holding up its lane. */
 const HELD_UP = 1;
 const STOPPED = 0.2;
@@ -22,6 +25,19 @@ const SPARE = 0.4;
 export const HOLD_BACK = 1;
 /** Clear distance wanted behind a car that has just crossed. */
 const CLEAR_BEHIND = 0.5;
+
+/** Seconds between two crossing cars that count as a near miss, if either is fast. */
+const CLOSE_CALL = 1;
+const CLOSE_CALL_SPEED = 9;
+/** Seconds from hitting the car ahead, for a car joining its lane. */
+const CLOSE_CALL_MERGE = 2;
+
+/** A moment when two cars came too close in time. */
+export interface NearMiss {
+  car: number;
+  point: Vec;
+  step: number;
+}
 
 interface Request {
   car: Car;
@@ -45,6 +61,7 @@ interface Request {
 export class JunctionRules {
   /** Cars cleared to cross, in the order they were cleared. */
   readonly crossings: Crossing[] = [];
+  readonly nearMisses: NearMiss[] = [];
   private readonly arrivals: { lane: Lane; leg: Leg }[];
 
   constructor(
@@ -57,6 +74,7 @@ export class JunctionRules {
 
   /** Lets in every car that can go. */
   update(step: number): void {
+    for (const c of this.crossings) this.watch(c, step);
     for (let i = this.crossings.length - 1; i >= 0; i--) {
       const c = this.crossings[i]!;
       if (c.car.d - CAR_LENGTH < c.startsAt + c.connector.path.length) continue;
@@ -82,10 +100,47 @@ export class JunctionRules {
         startsAt: r.startsAt,
         yieldsTo: this.crossings.filter((c) => r.connector.conflicts.has(c.connector)),
         done: false,
+        passes: new Map(),
       };
       r.car.crossing = crossing;
       this.crossings.push(crossing);
     }
+  }
+
+  /** Looks for cars that pass the same spot too close together. */
+  private watch(second: Crossing, step: number): void {
+    const at = second.car.d - second.startsAt;
+    for (const first of second.yieldsTo) {
+      const pass = second.passes.get(first) ?? {};
+      if (pass.judged) continue;
+      second.passes.set(first, pass);
+      const mine = second.connector.conflicts.get(first.connector)!;
+      const theirs = first.connector.conflicts.get(second.connector)!;
+      const firstAt = first.car.d - first.startsAt;
+      if (mine.kind === 'merge') {
+        if (at < mine.start) continue;
+        pass.judged = true;
+        const gap = second.connector.path.length - at - (first.connector.path.length - firstAt) - CAR_LENGTH;
+        const closing = second.car.v - first.car.v;
+        if (closing > 0 && gap / closing < CLOSE_CALL_MERGE) this.report(second, mine.point, step);
+        continue;
+      }
+      if (pass.clearedAt === undefined && firstAt - CAR_LENGTH >= theirs.end) {
+        pass.clearedAt = step;
+        pass.speed = first.car.v;
+      }
+      if (at < mine.start) continue;
+      pass.judged = true;
+      const apart = pass.clearedAt === undefined ? 0 : (step - pass.clearedAt) * this.stepSeconds;
+      const speed = Math.max(second.car.v, pass.speed ?? first.car.v);
+      if (apart < CLOSE_CALL && speed > CLOSE_CALL_SPEED) this.report(second, mine.point, step);
+    }
+  }
+
+  private report(second: Crossing, point: Vec, step: number): void {
+    // One scare per car is enough, however many paths it crossed.
+    if (this.nearMisses.some((n) => n.car === second.car.id)) return;
+    this.nearMisses.push({ car: second.car.id, point, step });
   }
 
   /** The first car in each lane, if it is ready to go, in order of turn. */
@@ -96,6 +151,7 @@ export class JunctionRules {
       if (!car) continue;
       const request = this.describe(car, leg, step);
       if (!request) continue;
+      if (!this.lightAllows(request, step)) continue;
       if (leg.mustStop) {
         if (car.stoppedAt === undefined && car.v < STOPPED && request.gap < 2) car.stoppedAt = step;
         if (car.stoppedAt === undefined || (step - car.stoppedAt) * this.stepSeconds < LOOK_AROUND) continue;
@@ -111,6 +167,20 @@ export class JunctionRules {
       (a, b) =>
         a.rank - b.rank || a.car.askedAt! - b.car.askedAt! || a.car.id - b.car.id,
     );
+  }
+
+  /** What the traffic lights show this movement. Always green without lights. */
+  lightFor(connector: Connector, step: number): Light {
+    return this.junction.lights?.light(movementOf(connector), step * this.stepSeconds) ?? 'green';
+  }
+
+  private lightAllows(r: Request, step: number): boolean {
+    const light = this.lightFor(r.connector, step);
+    if (light === 'green') return true;
+    // Someone who has been waiting to turn may finish as the light changes.
+    const turning = !goesStraight(r.connector) && r.car.askedAt !== undefined && r.gap < 3;
+    if (light === 'yellow') return turning || (r.car.v * r.car.v) / (2 * COMFORTABLE_BRAKING) > r.gap;
+    return turning && this.junction.lights!.justEnded(movementOf(r.connector), step * this.stepSeconds);
   }
 
   private describe(car: Car, leg: Leg, step: number): Request | undefined {
@@ -141,6 +211,8 @@ export class JunctionRules {
       for (const car of this.queues.get(lane)!) {
         if (car.crossing) continue;
         const other = this.describe(car, leg, step);
+        // A red light holds back everyone in the lane.
+        if (other && this.lightFor(other.connector, step) === 'red') break;
         if (other && !noRoom.has(car) && r.rank > other.rank && !this.fitsBefore(r, other)) return true;
         // Whoever is behind a waiting car is not coming yet. Without this, two
         // facing left turns would each wait forever for the car behind the other.
@@ -158,7 +230,8 @@ export class JunctionRules {
     const myEnd = mine.kind === 'merge' ? Math.min(mine.end, mine.start + 2 * CAR_LENGTH) : mine.end;
     const clear = timeToCover(r.gap + myEnd + CAR_LENGTH, r.car.v, r.connector.speed);
     const arrive = timeToCover(other.gap + theirs.start, other.car.v, other.car.route.segments[other.car.part]!.speed);
-    return clear + SAFE_GAP <= arrive;
+    const [cautious, pushy] = SAFE_GAP;
+    return clear + cautious + (pushy - cautious) * r.car.nerve <= arrive;
   }
 
   /** Is there space beyond the junction for this car and those already going? */
@@ -180,7 +253,7 @@ export class JunctionRules {
 
 function usualRank(connector: Connector, leg: Leg): number {
   if (leg.mustStop) return 3;
-  if (Math.abs(connector.turn) <= STRAIGHT) return 0;
+  if (goesStraight(connector)) return 0;
   return connector.turn > 0 ? 1 : 2;
 }
 

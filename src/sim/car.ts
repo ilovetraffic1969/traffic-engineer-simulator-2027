@@ -16,6 +16,8 @@ export interface Car {
   /** Meters per second. */
   v: number;
   acceleration: number;
+  /** From 0, cautious, to 1, pushes in front of people. Fixed for each driver. */
+  nerve: number;
   /** Step at which the car was due to appear. */
   dueAt: number;
   /** Step at which it was last moving. */
@@ -37,6 +39,8 @@ export interface Crossing {
   /** Conflicting cars that were cleared first. This one gives way to them. */
   yieldsTo: Crossing[];
   done: boolean;
+  /** What has been seen of each of those, for spotting near misses. */
+  passes: Map<Crossing, { clearedAt?: number; speed?: number; judged?: boolean }>;
 }
 
 export const segmentOf = (car: Car): Segment => car.route.segments[car.part]!;

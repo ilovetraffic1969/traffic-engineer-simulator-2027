@@ -1,85 +1,104 @@
-import type { Connector, Leg, Network } from '../road/network';
+import type { Connector, Junction, Leg, Network } from '../road/network';
 import { along, distance, dot, fromBearing, sub } from '../road/vec';
-import type { Simulation } from '../sim/simulation';
+import { STEP_SECONDS, type Simulation } from '../sim/simulation';
 import { Camera } from './camera';
 import { drawCars } from './draw-cars';
 import { drawConflicts, drawEdges, drawPaths, drawRoads } from './draw-roads';
+import { drawLights, drawNearMisses, type Shown } from './draw-signals';
+import { readPalette, type Palette } from './palette';
 
+/** Extra lines drawn over the pavement. */
+export interface Overlay {
+  paths?: readonly Connector[];
+  /** Draw the paths as cleared to go. */
+  go?: boolean;
+  conflicts?: readonly Connector[];
+  /** Show lamps like this while nothing is running. */
+  lights?: Shown;
+  /** Move in on this junction. */
+  closeUp?: Junction;
+}
+
+/** The map on screen. It draws, and reports taps, and decides nothing else. */
 export class MapView {
-  showPaths = false;
-  showConflicts = false;
-  private selected: Leg | undefined;
+  onTap: ((leg: Leg | undefined) => void) | undefined;
+  private overlay: Overlay = {};
   private camera: Camera | undefined;
   private network: Network | undefined;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly roads = document.createElement('canvas');
+  /** The parts that do not move, drawn once and reused every frame. */
+  private readonly fixed = document.createElement('canvas');
+  private readonly colors: Palette = readPalette();
+  private readonly watcher: ResizeObserver;
   private density = 1;
   private stale = true;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
-    new ResizeObserver(() => (this.stale = true)).observe(canvas);
+    this.watcher = new ResizeObserver(() => (this.stale = true));
+    this.watcher.observe(canvas);
     canvas.addEventListener('pointerup', (e) => {
       const box = canvas.getBoundingClientRect();
-      this.tap(e.clientX - box.left, e.clientY - box.top);
+      if (this.camera && this.onTap) this.onTap(this.legAt(e.clientX - box.left, e.clientY - box.top));
     });
   }
 
-  setNetwork(network: Network | undefined): void {
+  close(): void {
+    this.watcher.disconnect();
+  }
+
+  show(network: Network | undefined, overlay: Overlay = {}): void {
     this.network = network;
-    this.selected = undefined;
+    this.overlay = overlay;
     this.stale = true;
   }
 
-  /** Call after changing what is shown. */
-  refresh(): void {
-    this.stale = true;
-  }
-
-  draw(sim: Simulation | undefined, blend: number): void {
+  draw(sim: Simulation | undefined, blend = 1): void {
     if (this.stale) this.prepare();
-    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    if (!sim || !this.network || !this.camera) return;
-    this.ctx.drawImage(this.roads, 0, 0);
-    this.camera.apply(this.ctx, this.density);
-    drawCars(this.ctx, sim.cars, blend);
-    drawEdges(this.ctx, this.network);
+    const { ctx, network, colors } = this;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    if (!network || !this.camera) return;
+    ctx.drawImage(this.fixed, 0, 0);
+    this.camera.apply(ctx, this.density);
+    if (sim) {
+      for (const j of network.junctions) {
+        if (j.lights) drawLights(ctx, j, (m) => j.lights!.light(m, sim.step * STEP_SECONDS), colors);
+      }
+      drawCars(ctx, sim.cars, blend, colors);
+      for (const r of sim.rules) drawNearMisses(ctx, r.nearMisses, sim.step, colors);
+    } else if (this.overlay.lights) {
+      for (const j of network.junctions) drawLights(ctx, j, this.overlay.lights, colors);
+    }
+    drawEdges(ctx, network, colors);
   }
 
   private prepare(): void {
     this.stale = false;
     const { clientWidth: width, clientHeight: height } = this.canvas;
     this.density = Math.min(2, window.devicePixelRatio || 1);
-    for (const c of [this.canvas, this.roads]) {
+    for (const c of [this.canvas, this.fixed]) {
       c.width = Math.max(1, Math.round(width * this.density));
       c.height = Math.max(1, Math.round(height * this.density));
     }
     this.camera = undefined;
     if (!this.network || width === 0 || height === 0) return;
-    this.camera = new Camera(this.network, width, height);
-    const ctx = this.roads.getContext('2d')!;
+    this.camera = new Camera(this.network, width, height, this.overlay.closeUp);
+    const ctx = this.fixed.getContext('2d')!;
     this.camera.apply(ctx, this.density);
-    drawRoads(ctx, this.network);
-    const shown = this.shownConnectors();
-    if (this.showPaths || this.selected) drawPaths(ctx, shown);
-    if (this.showConflicts) drawConflicts(ctx, shown);
+    drawRoads(ctx, this.network, this.colors);
+    const { paths, go, conflicts } = this.overlay;
+    if (paths) drawPaths(ctx, paths, this.colors[go ? 'path-go' : 'path']);
+    if (conflicts) drawConflicts(ctx, conflicts, this.colors);
   }
 
-  private shownConnectors(): Connector[] {
-    const all = this.network!.connectors;
-    const leg = this.selected;
-    return leg ? all.filter((c) => leg.arriving.includes(c.from)) : all;
-  }
-
-  /** Tapping a road shows only the turns from it. Tapping again, or the ground, clears it. */
-  private tap(x: number, y: number): void {
-    if (!this.camera || !this.network) return;
-    const p = this.camera.toWorld(x, y);
-    const reach = Math.max(8, 22 / this.camera.scale);
+  private legAt(x: number, y: number): Leg | undefined {
+    const network = this.network!;
+    const p = this.camera!.toWorld(x, y);
+    const reach = Math.max(8, 26 / this.camera!.scale);
     let nearest: Leg | undefined;
     let least = reach;
-    for (const j of this.network.junctions) {
+    for (const j of network.junctions) {
       for (const leg of j.legs) {
         const out = fromBearing(leg.bearing);
         const far = dot(sub(p, j.center), out);
@@ -87,14 +106,13 @@ export class MapView {
         const d = distance(p, along(j.center, out, far));
         const line = leg.road.line;
         const total = distance(line[0]!, line[line.length - 1]!);
-        const linked = this.network.junctions.some((o) => o !== j && (o.id === leg.road.from || o.id === leg.road.to));
+        const linked = network.junctions.some((o) => o !== j && (o.id === leg.road.from || o.id === leg.road.to));
         if (d < least && far <= (linked ? total / 2 : total + reach)) {
           least = d;
           nearest = leg;
         }
       }
     }
-    this.selected = nearest === this.selected ? undefined : nearest;
-    this.stale = true;
+    return nearest;
   }
 }

@@ -86,6 +86,26 @@ Six legs at 0, 90, 124, 180, 270 and 305 degrees. They need no special handling:
 - Each car that enters gives way to the conflicting cars that entered before it.
   That order can never form a loop, so a junction cannot lock up from the inside.
 
+## Traffic lights
+
+- Lights are a list of phases that repeat. A phase is a time and the movements
+  that have a green, written `from-road>to-road`.
+- After each phase comes 3 seconds of yellow and 1 second of red for everyone. A
+  movement that is also in the next phase stays green through the change.
+- Two streams may not go straight across each other in one phase. A turn may
+  share a phase with traffic it crosses, and gives way to it.
+- A turning car that is already waiting in the junction finishes on the change.
+- New lights put roads that face each other together and give every phase the same
+  time. No angle or number of roads is assumed.
+
+## Near misses
+
+- Two cars crossing the same point less than a second apart count as a near miss
+  if the second is moving quickly. So does a car joining a lane when it would
+  reach the car ahead within two seconds. Each car is counted once at most.
+- Every driver has a nerve, from the level's seed, that sets how small a gap they
+  accept. The exact numbers are at the top of `src/sim/junction-rules.ts`.
+
 ## Limits
 
 - Two roads meeting at less than 20 degrees are rejected with an error.

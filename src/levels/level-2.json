@@ -1,0 +1,66 @@
+{
+  "id": "level-2",
+  "number": 2,
+  "title": "After You. No, After You.",
+  "story": [
+    "Grand Ave has become the only sensible way to the new shopping center. Elm St has not become anything. It is still mostly Elm St.",
+    "They meet at a four-way stop. At rush hour, Grand Ave now backs up past the edge of the map while drivers wave each other through.",
+    "The town council has met twice about this. Both meetings started late, because the council was stuck on Grand Ave."
+  ],
+  "rules": ["The council will not widen either road. It has only just finished paying for them."],
+  "tools": ["stop-signs", "lights"],
+  "runSeconds": 300,
+  "budget": 160000,
+  "costs": {
+    "addStopSign": 1000,
+    "removeStopSign": 500,
+    "lights": 125000,
+    "extraPhase": 15000
+  },
+  "goals": {
+    "delay": 28,
+    "nearMisses": 7,
+    "great": { "delay": 18 }
+  },
+  "hints": {
+    "gridlock": "Everything has locked up. Give each road a turn it can actually use.",
+    "budget": "The council likes it, but cannot pay for it. Find something cheaper.",
+    "delay": "{road} is losing the most time. Give it a bigger share of the green, or a way to skip the stop.",
+    "nearMisses": "Traffic moves well, but drivers are cutting it fine. See where the warning marks appear, and stop those paths from meeting.",
+    "great": "This works. For the last star, look for seconds of green that nobody is using.",
+    "done": "The council has nothing left to complain about, and has scheduled a meeting to discuss it."
+  },
+  "layout": {
+    "id": "level-2",
+    "name": "Grand Ave and Elm St",
+    "seed": 7,
+    "nodes": [
+      { "id": "center", "xFt": 0, "yFt": 0 },
+      { "id": "north", "from": "center", "bearing": 352, "distanceFt": 290 },
+      { "id": "east", "from": "center", "bearing": 83, "distanceFt": 390 },
+      { "id": "south", "from": "center", "bearing": 176, "distanceFt": 290 },
+      { "id": "west", "from": "center", "bearing": 265, "distanceFt": 390 }
+    ],
+    "roads": [
+      { "id": "elm-north", "name": "Elm St", "from": "center", "to": "north", "speedMph": 30, "forward": 1, "backward": 1 },
+      { "id": "grand-east", "name": "Grand Ave", "from": "center", "to": "east", "speedMph": 30, "forward": 2, "backward": 2 },
+      { "id": "elm-south", "name": "Elm St", "from": "center", "to": "south", "speedMph": 30, "forward": 1, "backward": 1 },
+      { "id": "grand-west", "name": "Grand Ave", "from": "center", "to": "west", "speedMph": 30, "forward": 2, "backward": 2 }
+    ],
+    "stops": [{ "at": "center", "roads": "all" }],
+    "traffic": [
+      { "from": "west", "to": "east", "perHour": 1500 },
+      { "from": "west", "to": "north", "perHour": 60 },
+      { "from": "west", "to": "south", "perHour": 80 },
+      { "from": "east", "to": "west", "perHour": 1200 },
+      { "from": "east", "to": "north", "perHour": 70 },
+      { "from": "east", "to": "south", "perHour": 60 },
+      { "from": "north", "to": "south", "perHour": 130 },
+      { "from": "north", "to": "east", "perHour": 60 },
+      { "from": "north", "to": "west", "perHour": 40 },
+      { "from": "south", "to": "north", "perHour": 130 },
+      { "from": "south", "to": "west", "perHour": 50 },
+      { "from": "south", "to": "east", "perHour": 60 }
+    ]
+  }
+}

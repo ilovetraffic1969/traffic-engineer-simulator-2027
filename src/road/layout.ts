@@ -1,4 +1,5 @@
 import { roundBends } from './path';
+import type { Phase } from './signals';
 import { along, bearingOf, cross, distance, dot, fromBearing, normalizeDegrees, sub, turnBetween, vec, type Vec } from './vec';
 
 /** What a level file says about its roads and traffic. See docs/road-model.md. */
@@ -10,6 +11,8 @@ export interface Layout {
   roads: RoadSpec[];
   /** For each junction, the roads that must stop there. */
   stops: Map<string, Set<string>>;
+  /** For each junction with traffic lights, their phases in order. */
+  lights: Map<string, Phase[]>;
   traffic: Demand[];
 }
 
@@ -40,6 +43,9 @@ export interface Demand {
 }
 
 export const MIN_ANGLE = 20;
+export const MIN_GREEN = 10;
+export const MAX_GREEN = 90;
+export const MAX_PHASES = 6;
 const FEET = 0.3048;
 const MPH = 0.44704;
 const MAX_LANES = 4;
@@ -98,7 +104,7 @@ export function parseLayout(data: unknown): Layout {
     for (const k of Object.keys(o)) if (!keys.includes(k)) fail(`${where} has "${k}", which is not a known setting. Check the spelling.`);
   };
 
-  knownKeys(data, 'The file', ['id', 'name', 'seed', 'nodes', 'roads', 'stops', 'traffic']);
+  knownKeys(data, 'The file', ['id', 'name', 'seed', 'nodes', 'roads', 'stops', 'lights', 'traffic']);
   const id = text(data, 'id', 'The file');
   const name = text(data, 'name', 'The file');
   const seed = number(data, 'seed', 'The file', 0, 0xffffffff);
@@ -260,6 +266,40 @@ export function parseLayout(data: unknown): Layout {
     });
   }
 
+  // Lights
+  const lights = new Map<string, Phase[]>();
+  if (data.lights !== undefined) {
+    list(data, 'lights').forEach((l, i) => {
+      const at = text(l, 'at', `Lights entry ${i + 1}`);
+      if (!at) return;
+      const where = `The lights at "${at}"`;
+      knownKeys(l, where, ['at', 'phases']);
+      const here = degree.get(at) ?? [];
+      if (here.length < 3) return fail(`${where} are not at a junction of three or more roads.`);
+      if (lights.has(at)) return fail(`"${at}" has two lights entries.`);
+      if ((stops.get(at)?.size ?? 0) > 0) return fail(`"${at}" has both lights and stop signs. Use one or the other.`);
+      if (!Array.isArray(l.phases) || l.phases.length < 2 || l.phases.length > MAX_PHASES || !l.phases.every(isObject)) {
+        return fail(`${where} need a list of 2 to ${MAX_PHASES} "phases".`);
+      }
+      const phases = l.phases.map((p, k): Phase => {
+        const phase = `${where}, phase ${k + 1},`;
+        knownKeys(p, phase, ['seconds', 'go']);
+        const seconds = number(p, 'seconds', phase, MIN_GREEN, MAX_GREEN);
+        if (!Array.isArray(p.go)) {
+          fail(`${phase} needs "go" to be a list like ["road-a>road-b"].`);
+          return { seconds, go: [] };
+        }
+        for (const m of p.go) {
+          const [from, to, ...rest] = String(m).split('>');
+          const known = (id: string | undefined): boolean => here.some((r) => r.id === id);
+          if (rest.length > 0 || from === to || !known(from) || !known(to)) fail(`${phase} lists "${String(m)}", which is not a way across this junction.`);
+        }
+        return { seconds, go: p.go.map(String) };
+      });
+      lights.set(at, phases);
+    });
+  }
+
   // Traffic
   const traffic: Demand[] = [];
   const pairs = new Set<string>();
@@ -281,7 +321,7 @@ export function parseLayout(data: unknown): Layout {
   });
 
   if (problems.length > 0) throw new LayoutError(label, problems);
-  return { id, name, seed, nodes, roads, stops, traffic };
+  return { id, name, seed, nodes, roads, stops, lights, traffic };
 }
 
 /** The direction a road leaves a node in. */

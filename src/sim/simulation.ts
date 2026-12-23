@@ -30,11 +30,15 @@ export interface Stats {
    * cars still driving or waiting to enter, so a backup cannot hide.
    */
   averageDelay: number;
+  nearMisses: number;
+  /** Average delay so far for cars coming in on each road. */
+  delayByRoad: Map<string, number>;
 }
 
 interface Arrival {
   step: number;
   id: number;
+  nerve: number;
   routes: Route[];
 }
 
@@ -53,8 +57,7 @@ export class Simulation {
   private readonly queues = new Map<Segment, Car[]>();
   private readonly sources: { next: () => Arrival; waiting: Arrival[]; upcoming: Arrival }[] = [];
   private nextId = 0;
-  private finished = 0;
-  private totalDelay = 0;
+  private readonly finished = new Map<string, { cars: number; delay: number }>();
 
   constructor(
     readonly network: Network,
@@ -68,23 +71,33 @@ export class Simulation {
 
   get stats(): Stats {
     const now = this.step;
-    let lost = this.totalDelay;
-    let waitingToEnter = 0;
+    const roads = new Map([...this.finished].map(([road, t]) => [road, { ...t }]));
+    const add = (route: Route, delay: number): void => tally(roads, route, delay);
+    let finished = 0;
+    for (const { cars } of roads.values()) finished += cars;
     for (const car of this.cars) {
       const share = Math.min(1, car.d / car.route.length);
-      lost += Math.max(0, (now - car.dueAt) * STEP_SECONDS - car.route.freeTime * share);
+      add(car.route, Math.max(0, (now - car.dueAt) * STEP_SECONDS - car.route.freeTime * share));
     }
+    let waitingToEnter = 0;
     for (const { waiting } of this.sources) {
       waitingToEnter += waiting.length;
-      for (const arrival of waiting) lost += (now - arrival.step) * STEP_SECONDS;
+      for (const arrival of waiting) add(arrival.routes[0]!, (now - arrival.step) * STEP_SECONDS);
     }
-    const count = this.finished + this.cars.length + waitingToEnter;
+    let cars = 0;
+    let lost = 0;
+    for (const t of roads.values()) {
+      cars += t.cars;
+      lost += t.delay;
+    }
     return {
-      seconds: this.step * STEP_SECONDS,
+      seconds: now * STEP_SECONDS,
       driving: this.cars.length,
-      waitingToEnter: waitingToEnter,
-      finished: this.finished,
-      averageDelay: count === 0 ? 0 : lost / count,
+      waitingToEnter,
+      finished,
+      averageDelay: cars === 0 ? 0 : lost / cars,
+      nearMisses: this.rules.reduce((n, r) => n + r.nearMisses.length, 0),
+      delayByRoad: new Map([...roads].map(([road, t]) => [road, t.delay / t.cars])),
     };
   }
 
@@ -119,10 +132,12 @@ export class Simulation {
       const rate = (perHour * volume) / 3600;
       if (rate <= 0) continue;
       const random = randomFrom(mixSeed(this.network.layout.seed, JSON.stringify([from, to])));
+      // Drivers' characters come from their own stream, so traffic stays the same.
+      const nerve = randomFrom(mixSeed(this.network.layout.seed, JSON.stringify(['nerve', from, to])));
       let seconds = 0;
       const next = (): Arrival => {
         seconds += -Math.log(1 - random()) / rate;
-        return { step: Math.ceil(seconds / STEP_SECONDS), id: 0, routes };
+        return { step: Math.ceil(seconds / STEP_SECONDS), id: 0, nerve: nerve(), routes };
       };
       this.sources.push({ next, waiting: [], upcoming: next() });
     }
@@ -162,6 +177,7 @@ export class Simulation {
         previousD: 0,
         v: Math.min(speed, safe),
         acceleration: 0,
+        nerve: arrival.nerve,
         dueAt: arrival.step,
         movedAt: this.step,
         stoppedAt: undefined,
@@ -285,8 +301,16 @@ export class Simulation {
       const queue = this.queues.get(segmentOf(car))!;
       queue.splice(queue.indexOf(car), 1);
       this.cars.splice(i, 1);
-      this.finished++;
-      this.totalDelay += Math.max(0, (this.step - car.dueAt) * STEP_SECONDS - car.route.freeTime - CAR_LENGTH / segmentOf(car).speed);
+      tally(this.finished, car.route, Math.max(0, (this.step - car.dueAt) * STEP_SECONDS - car.route.freeTime - CAR_LENGTH / segmentOf(car).speed));
     }
   }
+}
+
+/** Adds one car's delay to the totals for the road it came in on. */
+function tally(roads: Map<string, { cars: number; delay: number }>, route: Route, delay: number): void {
+  const first = route.segments[0] as Lane;
+  const t = roads.get(first.road.id) ?? { cars: 0, delay: 0 };
+  t.cars++;
+  t.delay += delay;
+  roads.set(first.road.id, t);
 }

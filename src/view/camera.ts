@@ -1,7 +1,9 @@
-import type { Network } from '../road/network';
+import type { Junction, Network } from '../road/network';
 import { vec, type Vec } from '../road/vec';
 
 const MARGIN = 4;
+/** Meters of road to show past the stop lines in a close-up. */
+const CLOSE_UP_ROAD = 28;
 
 /** Fits the whole map on the screen, whatever its shape. */
 export class Camera {
@@ -12,13 +14,17 @@ export class Camera {
     network: Network,
     private readonly width: number,
     private readonly height: number,
+    /** Move in on this junction instead of showing everything. */
+    closeUp?: Junction,
   ) {
     const points = network.layout.roads.flatMap((r) => r.line);
     const xs = points.map((p) => p.x);
     const ys = points.map((p) => p.y);
     const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    this.middle = vec((left + right) / 2, (top + bottom) / 2);
-    this.scale = Math.min(width / (right - left + 2 * MARGIN), height / (bottom - top + 2 * MARGIN));
+    const all = Math.min(width / (right - left + 2 * MARGIN), height / (bottom - top + 2 * MARGIN));
+    const reach = closeUp ? Math.max(...closeUp.legs.map((l) => l.setback)) + CLOSE_UP_ROAD : 0;
+    this.middle = closeUp ? closeUp.center : vec((left + right) / 2, (top + bottom) / 2);
+    this.scale = closeUp ? Math.max(all, Math.min(width, height) / (2 * reach)) : all;
   }
 
   /** Makes a canvas draw in meters. `density` is pixels per point. */

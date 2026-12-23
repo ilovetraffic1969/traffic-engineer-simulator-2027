@@ -1,4 +1,5 @@
 import { findConflicts, type Conflict } from './conflicts';
+import { clashes, movementOf, neverGreen, SignalPlan, STRAIGHT_ON } from './signals';
 import { LayoutError, legBearing, type LaneSpec, type Layout, type RoadSpec } from './layout';
 import { cornerArc, offsetLine, Path, trimLine, turnPath } from './path';
 import { add, along, cross, distance, dot, fromBearing, normalizeDegrees, rightOf, scale, snap, turnBetween, type Vec } from './vec';
@@ -76,6 +77,7 @@ export interface Junction {
    * can run a little outside it, so drawing also paves every connector.
    */
   outline: Vec[];
+  lights: SignalPlan | undefined;
 }
 
 export interface Network {
@@ -138,7 +140,7 @@ export function buildNetwork(layout: Layout): Network {
         problems.push(`Road "${leg.road.id}" bends too close to "${id}". The first bend must be at least ${feet(leg.setback)} feet away.`);
       }
     }
-    junctions.push({ id, center, legs, connectors: [], outline });
+    junctions.push({ id, center, legs, connectors: [], outline, lights: undefined });
   }
 
   for (const road of layout.roads) {
@@ -179,7 +181,16 @@ export function buildNetwork(layout: Layout): Network {
   for (const junction of junctions) {
     connectLanes(junction, connectors);
     findConflicts(junction.connectors);
+    const phases = layout.lights.get(junction.id);
+    if (!phases) continue;
+    phases.forEach((phase, i) => {
+      const clash = clashes(junction, phase.go)[0];
+      if (clash) problems.push(`At "${junction.id}", light phase ${i + 1} sends "${movementOf(clash[0])}" straight across "${movementOf(clash[1])}".`);
+    });
+    for (const m of neverGreen(junction, phases)) problems.push(`At "${junction.id}", "${m}" never gets a green light.`);
+    junction.lights = new SignalPlan(phases);
   }
+  if (problems.length > 0) throw new LayoutError(layout.name, problems);
   return { layout, lanes, connectors, junctions };
 }
 
@@ -243,7 +254,7 @@ function connectLanes(junction: Junction, all: Connector[]): void {
         if (chosen ? !chosen.includes(way.road.id) : !allowed[k]!.has(w)) return;
         const last = way.leaving.length - 1;
         const fromRight = leg.arriving.length - 1 - k;
-        const target = turn > STRAIGHT ? last - fromRight : k;
+        const target = turn > STRAIGHT_ON ? last - fromRight : k;
         const to = way.leaving[Math.min(last, Math.max(0, target))]!;
         const start = from.path;
         const path = turnPath(start.at(start.length), start.directionAt(start.length), to.path.at(0), to.path.directionAt(0), (p) =>
@@ -279,7 +290,6 @@ function onPavement(outline: readonly Vec[], path: Path): boolean {
 }
 
 const HALF_CAR = 1;
-const STRAIGHT = 35;
 
 /**
  * Which ways out each lane may use when the level does not say. Ways are listed
@@ -291,7 +301,7 @@ export function shareExits(turns: number[], lanes: number): Set<number>[] {
   if (lanes === 0 || turns.length === 0) return result;
   let straight = -1;
   turns.forEach((t, i) => {
-    if (Math.abs(t) <= STRAIGHT && (straight < 0 || Math.abs(t) < Math.abs(turns[straight]!))) straight = i;
+    if (Math.abs(t) <= STRAIGHT_ON && (straight < 0 || Math.abs(t) < Math.abs(turns[straight]!))) straight = i;
   });
   turns.forEach((t, i) => {
     if (i === straight) result.forEach((lane) => lane.add(i));
