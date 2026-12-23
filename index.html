@@ -2,13 +2,39 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#2f3b45" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M3 0h4l3 3v4l-3 3H3L0 7V3z' fill='%23b8261b'/%3E%3C/svg%3E" />
     <title>Traffic Engineer Simulator 2027</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <main id="app"></main>
+    <header>
+      <h1>Traffic Engineer Simulator 2027</h1>
+      <label class="pick">
+        <span>Junction</span>
+        <select id="layout"></select>
+      </label>
+    </header>
+    <main>
+      <canvas id="map" aria-label="Map of the junction, seen from above"></canvas>
+      <p id="notice" role="status" hidden></p>
+    </main>
+    <footer>
+      <div class="group">
+        <button id="play" type="button">Pause</button>
+        <button id="restart" type="button">Restart</button>
+      </div>
+      <div class="group" role="group" aria-label="Speed" id="speed"></div>
+      <div class="group" role="group" aria-label="Traffic" id="volume"></div>
+      <div class="group">
+        <button id="paths" type="button" aria-pressed="false">Show paths</button>
+        <button id="conflicts" type="button" aria-pressed="false">Show conflicts</button>
+      </div>
+      <p id="stats"></p>
+      <p id="hint">Tap a road to see the turns from it.</p>
+    </footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
