@@ -8,7 +8,7 @@ import { phaseIcon } from './icons';
 export const SECONDS_STEP = 5;
 
 /**
- * One full turn of the lights as a bar. Longer phases are wider, a marker shows
+ * One full turn of the lights as a bar. Longer greens are wider, a marker shows
  * where the lights are now, and dragging a handle moves time between neighbors.
  */
 export class Timeline {
@@ -19,6 +19,7 @@ export class Timeline {
   constructor(
     junction: Junction,
     private readonly phases: Phase[],
+    private readonly name: (phase: number) => string,
     held: number | undefined,
     pick: (phase: number) => void,
     private readonly changed: () => void,
@@ -26,7 +27,7 @@ export class Timeline {
     phases.forEach((phase, i) => {
       if (i > 0) this.root.append(this.handle(i - 1));
       const time = el('strong');
-      const part = toggle(el('span', {}, phaseIcon(junction, phase.go), time), i === held, () => pick(i), { class: 'phase', 'data-key': `phase${i}` });
+      const part = toggle(el('span', {}, phaseIcon(junction, phase.go), time, el('small', {}, name(i))), i === held, () => pick(i), { class: 'phase', 'data-key': `phase${i}` });
       this.parts.push({ part, time });
       this.root.append(part);
     });
@@ -49,7 +50,7 @@ export class Timeline {
       const { part, time } = this.parts[i]!;
       part.style.flexGrow = String(p.seconds);
       time.textContent = `${p.seconds} s`;
-      part.setAttribute('aria-label', `Phase ${i + 1}, ${p.seconds} seconds`);
+      part.setAttribute('aria-label', `${this.name(i)}, ${p.seconds} seconds`);
     });
   }
 
@@ -65,7 +66,7 @@ export class Timeline {
     this.changed();
   }
 
-  /** Sits between two phases. Works by dragging, or with the arrow keys. */
+  /** Sits between two greens. Works by dragging, or with the arrow keys. */
   private handle(left: number): HTMLElement {
     const times = (): [number, number] => [this.phases[left]!.seconds, this.phases[left + 1]!.seconds];
     let start: { x: number; from: [number, number]; perSecond: number } | undefined;
@@ -74,7 +75,7 @@ export class Timeline {
       type: 'button',
       class: 'grip',
       'data-key': `grip${left}`,
-      'aria-label': `Move time between phase ${left + 1} and phase ${left + 2}`,
+      'aria-label': `Move time between ${this.name(left)} and ${this.name(left + 1)}`,
       onpointerdown: (e) => {
         const p = e as PointerEvent;
         const from = times();

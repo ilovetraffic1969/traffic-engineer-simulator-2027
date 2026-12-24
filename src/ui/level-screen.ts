@@ -12,6 +12,7 @@ import { openDialog } from './dialog';
 import { button, choices, el, money } from './dom';
 import { everyFrame, Player } from './player';
 import { clock } from './test-track';
+import { zoomButtons } from './zoom';
 
 const SPEEDS: [string, number][] = [['1×', 1], ['2×', 2], ['4×', 4], ['8×', 8]];
 /** Seconds of traffic before the player first sees a junction, so it is not empty. */
@@ -95,7 +96,9 @@ export function levelScreen(root: HTMLElement, level: Level, leave: () => void, 
     const restart = (): void => player.load(new Simulation(network, { maxWaiting: MOST_WAITING }));
     restart();
     player.sim!.advance(WARM_UP / STEP_SECONDS);
+    const look = view.lookingAt;
     view.show(network, { building: true, ...(network.junctions.length === 1 ? { closeUp: network.junctions[0]! } : {}) });
+    view.lookAt(look);
 
     const cost = el('span', { class: 'cost' });
     const problems = el('ul', { class: 'problems', role: 'status' });
@@ -113,7 +116,7 @@ export function levelScreen(root: HTMLElement, level: Level, leave: () => void, 
       coach?.update();
     };
     builder = new Builder(level, network, view, name, state, () => player.sim!, changed);
-    map.replaceChildren(canvas, waiting, builder.over);
+    map.replaceChildren(canvas, waiting, builder.over, zoomButtons(view));
     builder.start();
     panel.replaceChildren(
       el('div', { class: 'scroll' }, builder.root, playControls(SPEEDS.slice(0, 3), button('Clear traffic', restart))),
@@ -178,8 +181,10 @@ export function levelScreen(root: HTMLElement, level: Level, leave: () => void, 
     player.load(new Simulation(network));
     player.speed = 4;
     player.playing = true;
+    const look = view.lookingAt;
     view.show(network);
-    map.replaceChildren(canvas);
+    view.lookAt(look);
+    map.replaceChildren(canvas, zoomButtons(view));
     const m = meters();
     live = m.update;
     panel.replaceChildren(

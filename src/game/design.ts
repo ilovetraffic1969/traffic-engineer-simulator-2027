@@ -1,6 +1,6 @@
 import { MAX_GREEN, MAX_PHASES, MIN_GREEN, type Layout } from '../road/layout';
 import { buildNetwork, type Junction, type Network } from '../road/network';
-import { clashes, defaultPhases, LiveSignals, movementOf, neverGreen, type Phase } from '../road/signals';
+import { clashes, LiveSignals, movementOf, neverGreen, type Phase } from '../road/signals';
 import type { Costs, Level } from './level';
 
 /** How each junction is controlled. This is what the player changes. */
@@ -69,16 +69,16 @@ function controlCost(costs: Costs, before: Control | undefined, after: Control):
 /** Why a set of phases cannot be used yet, in plain words. Empty if it can. */
 export function phaseProblems(junction: Junction, phases: readonly Phase[], name: (roadId: string) => string): string[] {
   const problems: string[] = [];
-  phases.forEach((phase, i) => {
+  phases.forEach((phase) => {
     const clash = clashes(junction, phase.go)[0];
-    if (clash) problems.push(`Phase ${i + 1} sends ${name(clash[0].from.road.id)} and ${name(clash[1].from.road.id)} across each other.`);
-    if (phase.go.length === 0) problems.push(`Phase ${i + 1} does not let anyone go.`);
+    if (clash) problems.push(`One green sends ${name(clash[0].from.road.id)} and ${name(clash[1].from.road.id)} across each other.`);
+    if (phase.go.length === 0) problems.push('One green does not let anyone go yet.');
   });
   const missing = new Set(neverGreen(junction, phases).map((m) => m.split('>')[0]!));
   for (const road of missing) {
     const all = junction.connectors.filter((c) => c.from.road.id === road).map(movementOf);
     const none = all.every((m) => !phases.some((p) => p.go.includes(m)));
-    problems.push(none ? `${name(road)} never gets a green light.` : `Some turns from ${name(road)} never get a green light.`);
+    problems.push(none ? `${name(road)} never gets a green light.` : `Some cars from ${name(road)} never get a green light.`);
   }
   return problems;
 }
@@ -105,8 +105,5 @@ export function isUsable(level: Level, design: unknown): design is Design {
 
 const isPhase = (p: Phase): boolean => Number.isFinite(p.seconds) && p.seconds >= MIN_GREEN && p.seconds <= MAX_GREEN;
 
-/** Seconds of green for each phase when lights are first put in. */
-const FIRST_GREEN = 30;
-
-/** Newly installed lights: every phase gets the same time, however busy it is. */
-export const defaultLights = (junction: Junction): Extract<Control, { kind: 'lights' }> => ({ kind: 'lights', phases: defaultPhases(junction, FIRST_GREEN) });
+/** Seconds of green each road gets when lights are first put in, however busy it is. */
+export const FIRST_GREEN = 30;

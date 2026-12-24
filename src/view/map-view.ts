@@ -1,10 +1,10 @@
 import type { Connector, Junction, Leg, Network } from '../road/network';
 import { along, distance, dot, fromBearing, sub, type Vec } from '../road/vec';
 import { STEP_SECONDS, type Simulation } from '../sim/simulation';
-import { Camera } from './camera';
+import { Camera, CLOSEST, type Look } from './camera';
 import { drawCars } from './draw-cars';
 import { drawHonks } from './draw-honks';
-import { drawConflicts, drawEdges, drawPaths, drawRoads } from './draw-roads';
+import { drawConflicts, drawEdges, drawFlow, drawPaths, drawRoads } from './draw-roads';
 import { drawLights, drawNearMisses } from './draw-signals';
 import { readPalette, type Palette } from './palette';
 
@@ -32,6 +32,8 @@ export class MapView {
   onTap: ((hit: Hit | undefined) => void) | undefined;
   /** A line drawn from one road to another. Without this, strokes do nothing. */
   onStroke: ((from: Leg, to: Leg, junction: Junction) => void) | undefined;
+  /** Paths to show cars flowing along, for a green that is being edited. */
+  flow: { go: readonly Connector[]; clash: readonly Connector[] } | undefined;
   /** Something to point at. */
   glow: Hit | undefined;
   private options: MapOptions = {};
@@ -45,6 +47,12 @@ export class MapView {
   private density = 1;
   private stale = true;
   private tapped: { hit: Hit | undefined } | undefined;
+  /** Where the player has zoomed or moved to, if anywhere. */
+  private look: Look | undefined;
+  /** Fingers on the map, and the spot of the map each one is holding. */
+  private readonly fingers = new Map<number, Vec>();
+  private draggedAt = -Infinity;
+  private grabbed: { ids: number[]; spots: Vec[] } | undefined;
   private stroke: { id: number; points: Vec[]; from: Hit | undefined; to: Hit | undefined; moved: boolean } | undefined;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -54,7 +62,8 @@ export class MapView {
     canvas.addEventListener('pointerdown', (e) => this.press(e));
     canvas.addEventListener('pointermove', (e) => this.move(e));
     canvas.addEventListener('pointerup', (e) => this.lift(e));
-    canvas.addEventListener('pointercancel', () => (this.stroke = undefined));
+    canvas.addEventListener('pointercancel', (e) => this.drop(e));
+    canvas.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
     // Taps wait for the click that ends them. Acting sooner could put a menu
     // under the finger, and the click would then press whatever is there.
     canvas.addEventListener('click', () => this.tap());
@@ -65,8 +74,31 @@ export class MapView {
   }
 
   show(network: Network | undefined, options: MapOptions = {}): void {
+    // Moving to other roads starts from the usual view.
+    const same = network === this.network;
     this.network = network;
     this.options = options;
+    if (!same) this.look = undefined;
+    this.stale = true;
+  }
+
+  /** Zooms by a factor, keeping the middle of the map where it is. */
+  zoom(by: number): void {
+    if (this.camera) this.lookAt({ scale: this.camera.scale * by, middle: this.camera.middle });
+  }
+
+  /** Goes back to the usual view. */
+  resetZoom(): void {
+    this.lookAt(undefined);
+  }
+
+  /** Where the map is now, to come back to later. */
+  get lookingAt(): Look | undefined {
+    return this.look;
+  }
+
+  lookAt(look: Look | undefined): void {
+    this.look = look;
     this.stale = true;
   }
 
@@ -91,6 +123,7 @@ export class MapView {
       drawCars(ctx, sim.cars, blend, colors);
       for (const r of sim.rules) drawNearMisses(ctx, r.nearMisses, sim.step, building, colors);
     }
+    if (this.flow) drawFlow(ctx, this.flow, camera.scale, colors);
     drawEdges(ctx, network, colors);
     if (sim) drawHonks(ctx, sim.cars, sim.step, camera.scale, colors);
     if (this.glow) this.drawGlow(this.glow);
@@ -131,34 +164,136 @@ export class MapView {
     return this.camera ? this.camera.toScreen(spotOf(hit)) : { x: 0, y: 0 };
   }
 
+  /** Where any spot on the map is on the screen, from the top left of the map. */
+  toScreen(p: Vec): Vec {
+    if (this.stale) this.prepare();
+    return this.camera?.toScreen(p) ?? { x: 0, y: 0 };
+  }
+
   private press(e: PointerEvent): void {
-    if (this.stroke || !this.camera) return;
     this.tapped = undefined;
-    this.stroke = { id: e.pointerId, points: [this.point(e)], from: this.hitAt(e.clientX, e.clientY), to: undefined, moved: false };
-    this.canvas.setPointerCapture(e.pointerId);
+    if (this.touch(e)) this.canvas.setPointerCapture(e.pointerId);
+  }
+
+  /** Notes a finger going down. Two fingers always move and zoom the map. */
+  private touch(e: PointerEvent): boolean {
+    if (!this.camera) return false;
+    if (e.isPrimary) {
+      // The first finger down, so any others noted here were lifted unseen.
+      this.fingers.clear();
+      this.grabbed = undefined;
+    }
+    if (this.fingers.size === 2) return false;
+    this.fingers.set(e.pointerId, this.local(e));
+    if (this.fingers.size === 1) {
+      this.stroke = { id: e.pointerId, points: [this.point(e)], from: this.hitAt(e.clientX, e.clientY), to: undefined, moved: false };
+    } else {
+      this.stroke = undefined;
+      this.grab();
+    }
+    return true;
+  }
+
+  /** Lets drags, pinches and the mouse wheel work over something lying on top of the map. */
+  shareFingers(cover: HTMLElement): void {
+    cover.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') this.touch(e);
+    });
+    cover.addEventListener('pointermove', (e) => this.move(e));
+    cover.addEventListener('pointerup', (e) => {
+      const { stroke } = this;
+      if (stroke?.moved || this.grabbed) this.draggedAt = performance.now();
+      this.drop(e);
+      if (stroke?.id === e.pointerId && stroke.moved) this.finish(stroke);
+    });
+    cover.addEventListener('pointercancel', (e) => this.drop(e));
+    cover.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
+  }
+
+  /** Did a drag or pinch just end? Then what was under it was not tapped. */
+  get justDragged(): boolean {
+    return performance.now() - this.draggedAt < 300;
   }
 
   private move(e: PointerEvent): void {
+    if (!this.fingers.has(e.pointerId)) return;
+    this.fingers.set(e.pointerId, this.local(e));
+    if (this.grabbed) return this.drag();
     const { stroke } = this;
     if (stroke?.id !== e.pointerId) return;
     const p = this.point(e);
     if (distance(p, stroke.points[0]!) * this.camera!.scale > TAP_SLOP) stroke.moved = true;
+    if (stroke.moved && !(this.onStroke && stroke.from?.leg)) {
+      // Not drawing, so one finger moves the map.
+      this.stroke = undefined;
+      this.grabbed = { ids: [stroke.id], spots: [stroke.points[0]!] };
+      return this.drag();
+    }
     stroke.points.push(p);
     stroke.to = this.hitAt(e.clientX, e.clientY);
   }
 
   private lift(e: PointerEvent): void {
     const { stroke } = this;
+    this.drop(e);
     if (stroke?.id !== e.pointerId) return;
-    this.stroke = undefined;
     if (!stroke.moved) {
       this.tapped = { hit: stroke.from };
       // Some browsers skip the click after a slightly wobbly tap.
       setTimeout(() => this.tap(), 120);
       return;
     }
-    const { from, to } = stroke;
+    this.finish(stroke);
+  }
+
+  private finish({ from, to }: { from: Hit | undefined; to: Hit | undefined }): void {
     if (from?.leg && to?.leg && from.leg !== to.leg && from.junction === to.junction) this.onStroke?.(from.leg, to.leg, from.junction);
+  }
+
+  private drop(e: PointerEvent): void {
+    if (!this.fingers.delete(e.pointerId)) return;
+    if (this.stroke?.id === e.pointerId) this.stroke = undefined;
+    if (!this.grabbed) return;
+    if (this.fingers.size > 0) this.grab();
+    else this.grabbed = undefined;
+  }
+
+  /** Remembers which spot of the map is under each finger. */
+  private grab(): void {
+    const ids = [...this.fingers.keys()];
+    this.grabbed = { ids, spots: ids.map((id) => this.camera!.toWorld(this.fingers.get(id)!.x, this.fingers.get(id)!.y)) };
+  }
+
+  /** Moves the map so that those spots stay under the fingers. */
+  private drag(): void {
+    const { ids, spots } = this.grabbed!;
+    const at = ids.map((id) => this.fingers.get(id)!);
+    const [a, b] = at as [Vec, Vec?];
+    const [p, q] = spots as [Vec, Vec?];
+    const scale = b && q ? Math.max(this.camera!.whole, Math.min(CLOSEST, distance(a, b) / Math.max(0.1, distance(p, q)))) : this.camera!.scale;
+    this.pin(p, a, scale);
+  }
+
+  /** Looks so that a spot of the map is at a place on the screen. */
+  private pin(spot: Vec, at: Vec, scale: number): void {
+    const { clientWidth, clientHeight } = this.canvas;
+    this.lookAt({ scale, middle: { x: spot.x - (at.x - clientWidth / 2) / scale, y: spot.y - (at.y - clientHeight / 2) / scale } });
+    this.prepare();
+  }
+
+  private wheel(e: WheelEvent): void {
+    e.preventDefault();
+    if (!this.camera || this.grabbed) return;
+    const at = this.local(e);
+    const before = this.camera.scale;
+    const lines = e.deltaMode === 1 ? 20 : 1;
+    const wanted = before * Math.exp((-e.deltaY * lines) / (e.ctrlKey ? 120 : 500));
+    this.pin(this.camera.toWorld(at.x, at.y), at, Math.max(this.camera.whole, Math.min(CLOSEST, wanted)));
+  }
+
+  private local(e: MouseEvent): Vec {
+    const box = this.canvas.getBoundingClientRect();
+    return { x: e.clientX - box.left, y: e.clientY - box.top };
   }
 
   private tap(): void {
@@ -168,8 +303,8 @@ export class MapView {
   }
 
   private point(e: PointerEvent): Vec {
-    const box = this.canvas.getBoundingClientRect();
-    return this.camera!.toWorld(e.clientX - box.left, e.clientY - box.top);
+    const { x, y } = this.local(e);
+    return this.camera!.toWorld(x, y);
   }
 
   /** The line being drawn, and the turn it will become. */
@@ -217,7 +352,7 @@ export class MapView {
     }
     this.camera = undefined;
     if (!this.network || width === 0 || height === 0) return;
-    this.camera = new Camera(this.network, width, height, this.options.closeUp);
+    this.camera = new Camera(this.network, width, height, this.options.closeUp, this.look);
     const ctx = this.fixed.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);

@@ -33,11 +33,12 @@
     "done": "The council has nothing left to complain about, and has scheduled a meeting to discuss it."
   },
   "coach": [
-    { "say": "Everyone has to stop here, even with nobody coming. Tap the middle of the junction and put in traffic lights.", "show": "junction", "until": "lights" },
-    { "say": "The bar below is one full turn of the lights: first Grand Ave goes, then Elm St. Watch which road backs up." },
+    { "say": "Everyone has to stop here, even with nobody coming. Tap the middle of the junction, put in traffic lights, and pick the first plan.", "show": "junction", "until": "lights" },
+    { "say": "The bar below is one full turn of the lights. Each part is one green. Watch which road backs up." },
     { "say": "Equal time, but Grand Ave has far more cars. Drag the black handle in the bar to share the time out better.", "show": "timing", "until": "timing" },
-    { "say": "You can also change who goes. Tap a phase to hold the lights there, then draw a line from one road to another." },
-    { "say": "When the queues stay short, open it for rush hour. If they don't, try a shorter turn: tap a phase to set its exact time.", "show": "open" }
+    { "say": "To choose who goes, tap a part of the bar. The lights wait there, and arrows show every way to go. The numbers are cars waiting. Tap an arrow to let it go, or to stop it." },
+    { "say": "How to decide: let the busiest arrows go together. A crossed-out arrow would crash into someone who is going now, so it needs a different green." },
+    { "say": "When the queues stay short, open it for rush hour. If they don't, try shorter greens: tap a part of the bar to set its exact time.", "show": "open" }
   ],
   "layout": {
     "id": "level-2",

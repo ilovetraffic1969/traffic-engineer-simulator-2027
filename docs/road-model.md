@@ -97,8 +97,10 @@ Six legs at 0, 90, 124, 180, 270 and 305 degrees. They need no special handling:
 - When the light turns yellow, a driver who can stop without braking hard does,
   even if they had already been cleared to go.
 - A turning car that is already waiting in the junction finishes on the change.
-- New lights put roads that face each other together and give every phase the same
-  time. No angle or number of roads is assumed.
+- The ready-made plans are in `src/game/plans.ts`, and so are the names of greens,
+  such as "Grand Ave, left turns". They are worked out from the junction, and no
+  angle or number of roads is assumed.
+- The game never says "phase" to the player. On screen a phase is "a green".
 
 ## Near misses
 

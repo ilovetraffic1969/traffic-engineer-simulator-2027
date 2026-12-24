@@ -7,10 +7,21 @@ const CLOSE_UP_ROAD = 55;
 /** A close-up never makes things bigger than this, in points per meter. */
 const CLOSE_UP_LIMIT = 5;
 
-/** Fits the whole map on the screen, whatever its shape. */
+/** Where the player has moved the map to. */
+export interface Look {
+  scale: number;
+  middle: Vec;
+}
+
+/** Most points per meter when zooming in. */
+export const CLOSEST = 14;
+
+/** Fits the whole map on the screen, whatever its shape, unless told where to look. */
 export class Camera {
   readonly scale: number;
-  private readonly middle: Vec;
+  readonly middle: Vec;
+  /** The scale at which everything fits. */
+  readonly whole: number;
 
   constructor(
     network: Network,
@@ -18,6 +29,7 @@ export class Camera {
     private readonly height: number,
     /** Move in on this junction instead of showing everything. */
     closeUp?: Junction,
+    look?: Look,
   ) {
     const points = network.layout.roads.flatMap((r) => r.line);
     const xs = points.map((p) => p.x);
@@ -26,6 +38,13 @@ export class Camera {
     const all = Math.min(width / (right - left + 2 * MARGIN), height / (bottom - top + 2 * MARGIN));
     const reach = closeUp ? Math.max(...closeUp.legs.map((l) => l.setback)) + CLOSE_UP_ROAD : 0;
     const near = closeUp ? Math.max(all, Math.min(CLOSE_UP_LIMIT, (width + height) / 2 / (2 * reach))) : all;
+    this.whole = all;
+    if (look) {
+      const limit = (n: number, low: number, high: number): number => Math.min(high, Math.max(low, n));
+      this.scale = limit(look.scale, all, CLOSEST);
+      this.middle = vec(limit(look.middle.x, left, right), limit(look.middle.y, top, bottom));
+      return;
+    }
     // If everything fits anyway, center everything.
     this.scale = near;
     this.middle = closeUp && near > all ? closeUp.center : vec((left + right) / 2, (top + bottom) / 2);

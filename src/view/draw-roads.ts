@@ -161,6 +161,17 @@ export function drawPaths(ctx: CanvasRenderingContext2D, connectors: readonly Co
   }
 }
 
+/** Moving dashes along the paths that may go, and still ones where cars would crash. */
+export function drawFlow(ctx: CanvasRenderingContext2D, flow: { go: readonly Connector[]; clash: readonly Connector[] }, scale: number, colors: Palette): void {
+  const width = Math.max(0.7, 4 / scale);
+  const dash = [width * 2.4, width * 2];
+  drawPaths(ctx, flow.go, colors['path-go']);
+  ctx.lineDashOffset = -((performance.now() / 1000) * width * 6) % (width * 4.4);
+  for (const c of flow.go) stroke(ctx, c.path.points, width, colors['path-go'], dash);
+  ctx.lineDashOffset = 0;
+  for (const c of flow.clash) stroke(ctx, c.path.points, width, colors['lamp-red'], dash);
+}
+
 /** A different shape for each kind, so it does not depend on seeing color. */
 export function drawConflicts(ctx: CanvasRenderingContext2D, connectors: readonly Connector[], colors: Palette): void {
   const drawn = new Set<string>();

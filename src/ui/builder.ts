@@ -1,13 +1,17 @@
-import { applyLive, defaultLights, phaseProblems, startingDesign, type Control, type Design } from '../game/design';
-import type { Level, Tool } from '../game/level';
+import { applyLive, costOf, FIRST_GREEN, phaseProblems, startingDesign, type Control, type Design } from '../game/design';
+import type { Level } from '../game/level';
+import { lightPlans, phaseName, roadsIn, waitingByTurn, type LightPlan } from '../game/plans';
 import { MAX_GREEN, MAX_PHASES, MIN_GREEN } from '../road/layout';
-import type { Junction, Leg, Network } from '../road/network';
-import { clashes, LiveSignals, movementId, movementOf, CHANGE_SECONDS } from '../road/signals';
+import type { Connector, Junction, Leg, Network } from '../road/network';
+import { CHANGE_SECONDS, LiveSignals, movementId, movementOf } from '../road/signals';
+import { allTurns, wouldHit, type Turn } from '../road/turns';
 import { STEP_SECONDS, type Simulation } from '../sim/simulation';
 import type { Hit, MapView } from '../view/map-view';
-import { arrow, button, el, money, toggle } from './dom';
-import { lightsIcon, stopSignIcon } from './icons';
+import { openDialog } from './dialog';
+import { button, el, money, toggle } from './dom';
+import { lightsIcon, phaseIcon, stopSignIcon } from './icons';
 import { SECONDS_STEP, Timeline } from './timeline';
+import { chipKey, TurnChips } from './turn-chips';
 
 type Lights = Extract<Control, { kind: 'lights' }>;
 type Stops = Extract<Control, { kind: 'stop-signs' }>;
@@ -18,27 +22,16 @@ export interface BuildState {
   drafts: Partial<Record<string, { 'stop-signs'?: Stops; lights?: Lights }>>;
 }
 
-interface Turn {
-  id: string;
-  to: string;
-  angle: number;
-}
-
-/** Each way out from a road, from the far left turn to the far right. */
-function turnsFrom(leg: Leg, junction: Junction): Turn[] {
-  const turns = new Map<string, Turn>();
-  for (const c of junction.connectors) {
-    if (leg.arriving.includes(c.from)) turns.set(c.to.road.id, { id: movementOf(c), to: c.to.road.id, angle: c.turn });
-  }
-  return [...turns.values()].sort((a, b) => a.angle - b.angle);
-}
-
 /** Slower than this, in meters per second, a car counts as waiting. */
 export const CRAWLING = 1.5;
 
+/** Maps lower than this, in points, have no room for both arrows and a message. */
+const SMALL_MAP = 480;
+
 /**
  * Changes a junction while traffic keeps moving through it: tap a road for its
- * menu, drag tools onto the map, draw turns, and drag the lights' timing.
+ * menu, or drag tools onto the map. With lights, stop them at one green to say
+ * who goes on it, using the arrows on the map.
  */
 export class Builder {
   /** The toolbox, and the lights' timing. Goes in the panel. */
@@ -47,10 +40,12 @@ export class Builder {
   readonly over = el('div', { class: 'over' });
   /** What the tips are pointing at. A menu or a drag points elsewhere for a while. */
   private hinted: Hit | undefined;
-  /** `holds` means the lights stopped only for this menu, and run on when it closes. */
-  private menu: { hit: Hit; box: HTMLElement; holds: boolean; size: string } | undefined;
+  private menu: { hit: Hit; box: HTMLElement; at: string } | undefined;
+  /** The arrows on the map, while the lights are held. */
+  private chips: { junction: Junction; turns: TurnChips } | undefined;
   private cancelDrag: (() => void) | undefined;
   private timeline: Timeline | undefined;
+  private message: HTMLElement | undefined;
   private sayTimer = 0;
 
   constructor(
@@ -62,8 +57,7 @@ export class Builder {
     private readonly sim: () => Simulation,
     private readonly changed: () => void,
   ) {
-    view.onTap = (hit) => (hit && hit.leg !== this.menu?.hit.leg ? this.openMenu(hit) : hit && !this.menu ? this.openMenu(hit) : this.closeMenu());
-    view.onStroke = (from, to, junction) => this.drawTurn(from, to, junction);
+    view.onTap = (hit) => this.tap(hit);
   }
 
   /** Puts the player's design on the roads. Call once, when everything is ready. */
@@ -80,7 +74,12 @@ export class Builder {
   tick(): void {
     const { lights } = this.junction;
     if (lights) this.timeline?.tick(lights, this.now);
-    if (this.menu && this.menu.size !== this.size) this.place();
+    if (this.menu && this.menu.at !== this.menuAt) this.place();
+    if (this.chips) {
+      const { junction, turns } = this.chips;
+      turns.place();
+      turns.counts(waitingByTurn(junction, this.waitingTurns(junction)));
+    }
   }
 
   problems(): string[] {
@@ -94,6 +93,7 @@ export class Builder {
     this.cancelDrag?.();
     this.view.onTap = undefined;
     this.view.onStroke = undefined;
+    this.view.flow = undefined;
     clearTimeout(this.sayTimer);
   }
 
@@ -111,8 +111,18 @@ export class Builder {
     return this.state.design[j.id]!;
   }
 
-  private heldPhase(j: Junction): number | undefined {
+  /** Which green the lights are being held at, if any. */
+  private held(j: Junction): number | undefined {
     return j.lights instanceof LiveSignals ? j.lights.held : undefined;
+  }
+
+  /** Where each car that is waiting at this junction wants to go. */
+  private *waitingTurns(j: Junction): Generator<string> {
+    for (const c of this.sim().cars) {
+      if (c.v >= CRAWLING) continue;
+      const next = c.route.segments[c.part + 1] as Connector | undefined;
+      if (next && j.connectors.includes(next)) yield movementOf(next);
+    }
   }
 
   /** Puts the design onto the live roads and shows it everywhere. */
@@ -125,20 +135,75 @@ export class Builder {
 
   // Tools
 
-  private use(j: Junction, kind: Tool): void {
+  private use(j: Junction, control: Control): void {
     const before = this.control(j);
-    if (before.kind === kind) return;
     const drafts = (this.state.drafts[j.id] ??= {});
     if (before.kind === 'lights') drafts.lights = before;
     else drafts['stop-signs'] = before;
-    const start = startingDesign(this.level.layout)[j.id]!;
-    this.state.design[j.id] = kind === 'lights' ? (drafts.lights ?? defaultLights(j)) : (drafts['stop-signs'] ?? (start.kind === 'stop-signs' ? start : { kind: 'stop-signs', stops: [] }));
+    this.state.design[j.id] = control;
     this.lastTouched = j;
+    this.closeMenu();
+    this.say('');
     this.apply();
   }
 
+  private useSigns(j: Junction): void {
+    if (this.control(j).kind === 'stop-signs') return;
+    const start = startingDesign(this.level.layout)[j.id]!;
+    this.use(j, this.state.drafts[j.id]?.['stop-signs'] ?? (start.kind === 'stop-signs' ? start : { kind: 'stop-signs', stops: [] }));
+  }
+
+  private useLights(j: Junction): void {
+    if (this.control(j).kind === 'lights') return this.choosePlan(j);
+    const draft = this.state.drafts[j.id]?.lights;
+    if (draft) this.use(j, draft);
+    else this.choosePlan(j);
+  }
+
+  /** Offers ready-made ways to run the lights, each with a reason to pick it. */
+  private choosePlan(j: Junction): void {
+    this.closeMenu();
+    const has = this.control(j).kind === 'lights';
+    const pick = (plan: LightPlan): void => {
+      this.use(j, { kind: 'lights', phases: plan.phases });
+      (j.lights as LiveSignals).hold(undefined, this.now);
+      this.render();
+    };
+    const card = (plan: LightPlan, close: () => void): HTMLElement => {
+      const cost = costOf(this.level, { ...this.state.design, [j.id]: { kind: 'lights', phases: plan.phases } });
+      const over = cost > this.level.budget;
+      return button(
+        el(
+          'span',
+          {},
+          el('strong', {}, plan.title),
+          el(
+            'span',
+            { class: 'steps' },
+            ...plan.phases.map((p, i) => el('span', {}, phaseIcon(j, p.go), el('small', {}, `${i + 1}. ${phaseName(j, p.go, this.name)}`))),
+          ),
+          el('span', {}, plan.about),
+          el('small', { class: over ? 'bad' : '' }, `Brings your total to ${money(cost)}${over ? ', which is over budget' : ''}`),
+        ),
+        () => {
+          close();
+          pick(plan);
+        },
+        { class: 'plan' },
+      );
+    };
+    openDialog(
+      'Who goes when?',
+      (close) => [
+        el('p', {}, `Lights take turns. Each picture is one green, and the lines show who may go. ${has ? 'Picking one replaces the lights you have now.' : 'Pick a plan to start from. You can change anything later.'}`),
+        ...lightPlans(j, FIRST_GREEN).map((p) => card(p, close)),
+      ],
+      [{ label: has ? 'Keep mine' : 'Not now' }],
+    );
+  }
+
   private setSign(j: Junction, leg: Leg, on: boolean): void {
-    this.use(j, 'stop-signs');
+    this.useSigns(j);
     const control = this.control(j) as Stops;
     const { id } = leg.road;
     if (control.stops.includes(id) === on) return;
@@ -146,55 +211,96 @@ export class Builder {
     this.apply();
   }
 
-  /** Lets these turns go in the phase being held, or stops them. */
-  private setTurns(j: Junction, ids: string[], on: boolean): void {
-    const control = this.control(j) as Lights;
-    const index = this.holdHere(j);
-    this.say('');
-    const phase = control.phases[index]!;
-    const rest = phase.go.filter((m) => !ids.includes(m));
-    const clash = on ? clashes(j, [...rest, ...ids])[0] : undefined;
-    if (clash) {
-      const [a, b] = clash.map((c) => c.from.road.id) as [string, string];
-      const other = ids.includes(movementOf(clash[0])) ? b : a;
-      const room = control.phases.length < MAX_PHASES;
-      const price = control.phases.length < 2 ? 'free' : money(this.level.costs.extraPhase);
-      return this.say(
-        `That would send them into traffic from ${this.name(other)}.`,
-        room ? button(`Give it its own phase, ${price}`, () => this.addPhase(j, ids), { class: 'main' }) : undefined,
-      );
-    }
-    phase.go = on ? [...rest, ...ids] : rest;
-    this.apply();
+  // Who goes on each green
+
+  private tap(hit: Hit | undefined): void {
+    if (!hit) return this.closeMenu();
+    const { junction: j, leg } = hit;
+    if (this.control(j).kind === 'lights') {
+      if (this.held(j) === undefined) this.hold(j, j.lights!.at(this.now).phase);
+      else this.say('Tap an arrow to let those cars go, or to stop them.');
+    } else if (this.menu && this.menu.hit.leg === leg) this.closeMenu();
+    else this.openMenu(hit);
   }
 
-  /** Holds the lights at the phase they are in, if they are running. */
-  private holdHere(j: Junction): number {
-    const lights = j.lights as LiveSignals;
-    if (lights.held === undefined) lights.hold(lights.at(this.now).phase, this.now);
-    return lights.held!;
-  }
-
-  private addPhase(j: Junction, go: string[]): void {
+  /** Stops the lights at one green, or lets them run on. */
+  private hold(j: Junction, phase: number | undefined): void {
+    this.closeMenu();
     this.say('');
-    const control = this.control(j) as Lights;
-    control.phases.push({ seconds: MIN_GREEN, go });
-    this.apply();
-    (j.lights as LiveSignals).hold(control.phases.length - 1, this.now);
+    this.lastTouched = j;
+    (j.lights as LiveSignals).hold(phase, this.now);
     this.render();
   }
 
+  private toggleTurn(j: Junction, id: string): void {
+    const phase = (this.control(j) as Lights).phases[this.held(j)!]!;
+    this.say('');
+    if (phase.go.includes(id)) return this.setGo(phase, phase.go.filter((m) => m !== id));
+    const blocking = wouldHit(j, id, phase.go);
+    if (blocking.length === 0) return this.setGo(phase, [...phase.go, id]);
+
+    // Show the crash, and offer both ways out of it.
+    const { phases } = this.control(j) as Lights;
+    const paths = (ids: string[]): Connector[] => j.connectors.filter((c) => ids.includes(movementOf(c)));
+    const roads = roadsIn(j, blocking.map((m) => m.split('>')[0]!), this.name);
+    this.say(
+      `Those cars would crash into ${roads.join(' and ')}.`,
+      button('Stop the others', () => (this.say(''), this.setGo(phase, [...phase.go.filter((m) => !blocking.includes(m)), id]))),
+      phases.length < MAX_PHASES && button(`Give them their own green, ${this.phasePrice(phases.length)}`, () => this.addPhase(j, [id])),
+      button('Never mind', () => (this.say(''), this.render()), { class: 'plain' }),
+    );
+    this.showGreen(j, blocking);
+    this.view.flow = { go: paths(phase.go.filter((m) => !blocking.includes(m))), clash: paths([id, ...blocking]) };
+  }
+
+  private setGo(phase: Lights['phases'][number], go: string[]): void {
+    phase.go = go;
+    this.apply();
+  }
+
+  private phasePrice(have: number): string {
+    return have < 2 ? 'free' : `+${money(this.level.costs.extraPhase)}`;
+  }
+
+  private addPhase(j: Junction, go: string[]): void {
+    const { phases } = this.control(j) as Lights;
+    phases.push({ seconds: MIN_GREEN, go });
+    this.apply();
+    this.hold(j, phases.length - 1);
+    this.say(go.length > 0 ? 'This is their new green. Tap any other arrows that can go with them.' : 'A new green, with nobody on it yet. Tap the arrows that should go.');
+  }
+
   private drawTurn(from: Leg, to: Leg, j: Junction): void {
-    this.closeMenu();
-    this.lastTouched = j;
-    if (this.control(j).kind !== 'lights') {
-      this.say(this.level.tools.includes('lights') ? 'Drawing turns works with traffic lights. Drag some onto the junction first.' : 'Tap a road to change its sign.');
-      return;
-    }
+    if (this.held(j) === undefined) return;
     const id = movementId(from.road.id, to.road.id);
-    if (!turnsFrom(from, j).some((t) => t.id === id)) return this.say('Cars cannot make that turn here.');
-    const phase = (this.control(j) as Lights).phases[this.holdHere(j)]!;
-    this.setTurns(j, [id], !phase.go.includes(id));
+    if (!allTurns(j).some((t) => t.id === id)) return this.say('Cars cannot make that turn here.');
+    this.toggleTurn(j, id);
+  }
+
+  /** Puts the arrows on the map and shows the paths, while the lights are held. */
+  private showGreen(j: Junction, blocking: readonly string[] = []): void {
+    const control = this.control(j);
+    const held = this.held(j);
+    if (this.chips && (held === undefined || this.chips.junction !== j)) {
+      this.chips.turns.root.remove();
+      this.chips = undefined;
+    }
+    // One finger draws only while there is something to draw. Otherwise it moves the map.
+    this.view.onStroke = held === undefined ? undefined : (from, to, junction) => this.drawTurn(from, to, junction);
+    this.view.flow = undefined;
+    if (held === undefined || control.kind !== 'lights') return;
+    if (!this.chips) {
+      const turns = new TurnChips(j, this.view, this.name, (turn: Turn) => {
+        if (!this.view.justDragged) this.toggleTurn(j, turn.id);
+      });
+      this.view.shareFingers(turns.root);
+      this.chips = { junction: j, turns };
+      this.over.prepend(turns.root);
+    }
+    const { go } = control.phases[held]!;
+    this.chips.turns.update(go, blocking);
+    this.chips.turns.place();
+    this.view.flow = { go: j.connectors.filter((c) => go.includes(movementOf(c))), clash: [] };
   }
 
   // The panel
@@ -206,6 +312,7 @@ export class Builder {
     const key = keep && (document.activeElement as HTMLElement).dataset.key;
     const j = this.junction;
     const control = this.control(j);
+    this.root.classList.toggle('holding', this.held(j) !== undefined);
     const { tools, costs } = this.level;
     this.timeline = undefined;
     this.root.replaceChildren(
@@ -214,11 +321,12 @@ export class Builder {
         { class: control.kind === 'lights' ? 'toolbox small' : 'toolbox' },
         control.kind !== 'lights' && el('span', { class: 'soft' }, 'Drag onto the map:'),
         tools.includes('stop-signs') && this.tool('Stop sign', money(costs.addStopSign), stopSignIcon, (hit) => (hit.leg ? this.setSign(hit.junction, hit.leg, true) : this.say('Drop it on the road that should stop.'))),
-        tools.includes('lights') && this.tool('Traffic lights', money(costs.lights), lightsIcon, (hit) => this.use(hit.junction, 'lights')),
+        tools.includes('lights') && this.tool('Traffic lights', money(costs.lights), lightsIcon, (hit) => this.useLights(hit.junction)),
       ),
       ...(control.kind === 'lights' ? this.timing(j, control) : []),
     );
     if (this.menu) this.fillMenu();
+    this.showGreen(j);
     if (keep && key) [...keep.querySelectorAll<HTMLElement>('[data-key]')].find((e) => e.dataset.key === key)?.focus({ preventScroll: true });
   }
 
@@ -280,11 +388,10 @@ export class Builder {
     this.timeline = new Timeline(
       j,
       phases,
+      (i) => phaseName(j, phases[i]!.go, this.name),
       held,
       (i) => {
-        this.closeMenu();
-        lights().hold(held === i ? undefined : i, this.now);
-        this.render();
+        this.hold(j, held === i ? undefined : i);
       },
       () => {
         // The bar is being dragged, so change the lights but leave the bar alone.
@@ -297,7 +404,11 @@ export class Builder {
       },
     );
     if (held === undefined) {
-      return [this.timeline.root, el('p', { class: 'soft' }, el('span', { class: 'total' }, this.total(phases)), ' Tap a phase to change who goes.')];
+      return [
+        this.timeline.root,
+        el('p', { class: 'soft' }, 'Tap a part of the bar to choose who goes then. ', el('span', { class: 'total' }, this.total(phases))),
+        el('div', { class: 'row' }, button('Pick another plan', () => this.choosePlan(j), { 'data-key': 'plan' }), this.level.tools.includes('stop-signs') && button('Back to stop signs', () => this.useSigns(j), { 'data-key': 'signs' })),
+      ];
     }
     const phase = phases[held]!;
     const time = (by: number): HTMLElement =>
@@ -311,38 +422,36 @@ export class Builder {
       );
     return [
       this.timeline.root,
+      el('p', {}, 'Who goes on this green? ', el('strong', {}, phaseName(j, phase.go, this.name))),
+      el('div', { class: 'answers' }, chipKey()),
       el(
         'div',
         { class: 'held' },
         time(-SECONDS_STEP),
         el('output', { class: 'seconds' }, `${phase.seconds} s`),
         time(SECONDS_STEP),
+        button('Done', () => this.hold(j, undefined), { class: 'main', 'data-key': 'release' }),
+      ),
+      el(
+        'div',
+        { class: 'row' },
+        phases.length < MAX_PHASES && button(`Add a green, ${this.phasePrice(phases.length)}`, () => this.addPhase(j, []), { 'data-key': 'add' }),
         phases.length > 2 &&
           button(
-            'Remove',
+            'Remove this green',
             () => {
-              lights().hold(undefined, this.now);
+              this.hold(j, undefined);
               phases.splice(held, 1);
               this.apply();
             },
-            { 'data-key': 'remove', 'aria-label': `Remove phase ${held + 1}` },
+            { 'data-key': 'remove' },
           ),
-        button(
-          'Let it run',
-          () => {
-            this.closeMenu();
-            lights().hold(undefined, this.now);
-            this.render();
-          },
-          { class: 'main', 'data-key': 'release' },
-        ),
       ),
-      el('p', { class: 'soft' }, `Holding phase ${held + 1}. Draw a line from road to road to let that turn go, or to stop it.`),
     ];
   }
 
   private total(phases: Lights['phases']): string {
-    return `Once around: ${phases.reduce((n, p) => n + p.seconds + CHANGE_SECONDS, 0)} s.`;
+    return `One full turn takes ${phases.reduce((n, p) => n + p.seconds + CHANGE_SECONDS, 0)} s.`;
   }
 
   // Menus and messages over the map
@@ -352,9 +461,7 @@ export class Builder {
     if (hit.leg && hit.leg.arriving.length === 0) return this.say('No cars come in on this road.');
     this.lastTouched = hit.junction;
     this.say('');
-    const holds = !!hit.leg && this.control(hit.junction).kind === 'lights' && this.heldPhase(hit.junction) === undefined;
-    if (holds) this.holdHere(hit.junction);
-    this.menu = { hit, holds, size: '', box: el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Change this road' }) };
+    this.menu = { hit, at: '', box: el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Change this road' }) };
     this.over.append(this.menu.box);
     this.view.glow = hit;
     this.render();
@@ -364,12 +471,7 @@ export class Builder {
     const { menu } = this;
     this.menu = undefined;
     this.view.glow = this.hinted;
-    if (!menu) return;
-    menu.box.remove();
-    const { lights } = menu.hit.junction;
-    if (!menu.holds || !(lights instanceof LiveSignals)) return;
-    lights.hold(undefined, this.now);
-    this.render();
+    menu?.box.remove();
   }
 
   private fillMenu(): void {
@@ -377,21 +479,17 @@ export class Builder {
     const { junction: j, leg } = hit;
     const control = this.control(j);
     const { tools, costs } = this.level;
+    if (control.kind === 'lights') return this.closeMenu();
     const swap =
-      control.kind === 'lights'
-        ? tools.includes('stop-signs') && button(el('span', { class: 'choice' }, stopSignIcon(), 'Back to stop signs'), () => this.use(j, 'stop-signs'), { 'data-key': 'swap' })
-        : tools.includes('lights') &&
-          button(
-            el('span', { class: 'choice' }, lightsIcon(), el('span', {}, 'Put in traffic lights', el('small', {}, `For the whole junction, ${money(costs.lights)}`))),
-            () => {
-              this.closeMenu();
-              this.use(j, 'lights');
-            },
-            { 'data-key': 'swap' },
-          );
+      tools.includes('lights') &&
+      button(
+        el('span', { class: 'choice' }, lightsIcon(), el('span', {}, 'Put in traffic lights', el('small', {}, `For the whole junction, ${money(costs.lights)}`))),
+        () => this.useLights(j),
+        { 'data-key': 'swap' },
+      );
     box.replaceChildren(
       el('div', { class: 'menu-title' }, leg ? this.roadTitle(j, leg) : el('strong', {}, 'The whole junction'), button('✕', () => this.closeMenu(), { class: 'plain', 'aria-label': 'Close' })),
-      ...(leg ? (control.kind === 'lights' ? this.lightChoices(j, leg, control) : this.signChoices(j, leg, control)) : [this.junctionNote(j)]),
+      ...(leg ? this.signChoices(j, leg, control) : [el('p', { class: 'soft' }, 'Tap a road to change its sign.')]),
       ...(swap ? [swap] : []),
     );
     this.place();
@@ -403,10 +501,6 @@ export class Builder {
     const sim = this.sim();
     const waiting = sim.cars.filter((c) => leg.arriving.includes(c.route.segments[c.part] as never) && c.v < CRAWLING).length;
     return el('strong', {}, this.name(leg.road.id), el('small', {}, [cars > 0 ? `${cars.toLocaleString('en-US')} cars an hour` : '', `${waiting} waiting`].filter(Boolean).join(', ')));
-  }
-
-  private junctionNote(j: Junction): HTMLElement {
-    return el('p', { class: 'soft' }, this.control(j).kind === 'lights' ? 'Tap a road to choose who goes, or use the bar below to change the timing.' : 'Tap a road to change its sign.');
   }
 
   private signChoices(j: Junction, leg: Leg, control: Stops): Node[] {
@@ -425,41 +519,10 @@ export class Builder {
     ];
   }
 
-  private lightChoices(j: Junction, leg: Leg, control: Lights): Node[] {
-    const now = this.heldPhase(j) ?? j.lights!.at(this.now).phase;
-    const go = control.phases[now]?.go ?? [];
-    const turns = turnsFrom(leg, j);
-    const ids = turns.map((t) => t.id);
-    const all = ids.every((id) => go.includes(id));
-    return [
-      el('p', { class: 'soft' }, `Who can go in phase ${now + 1}?`),
-      el(
-        'div',
-        { class: 'group wide' },
-        ...turns.map((t) =>
-          toggle(arrow(t.angle), go.includes(t.id), () => this.setTurns(j, [t.id], !go.includes(t.id)), { class: 'turn', 'data-key': t.id, 'aria-label': `${this.name(leg.road.id)} to ${this.name(t.to)}` }),
-        ),
-        toggle('All', all, () => this.setTurns(j, ids, !all), { 'data-key': 'all' }),
-      ),
-      ...(control.phases.length < MAX_PHASES
-        ? [
-            button(
-              el('span', {}, 'Its own phase', el('small', {}, control.phases.length < 2 ? 'Free' : money(this.level.costs.extraPhase))),
-              () => {
-                this.closeMenu();
-                this.addPhase(j, ids);
-              },
-              { 'data-key': 'own' },
-            ),
-          ]
-        : []),
-    ];
-  }
-
   /** Beside the road it is about, but always fully on the map. */
   private place(): void {
     const { hit, box } = this.menu!;
-    this.menu!.size = this.size;
+    this.menu!.at = this.menuAt;
     const at = this.view.placeOf(hit);
     const middle = this.view.placeOf({ junction: hit.junction });
     const { clientWidth: width, clientHeight: height } = this.over;
@@ -475,17 +538,23 @@ export class Builder {
     box.style.top = `${Math.max(8, Math.min(height - box.offsetHeight - 8, y))}px`;
   }
 
-  private get size(): string {
-    return `${this.over.clientWidth}x${this.over.clientHeight}`;
+  /** Changes whenever the map moves or its size does. */
+  private get menuAt(): string {
+    const { x, y } = this.view.placeOf(this.menu!.hit);
+    return `${this.over.clientWidth}x${this.over.clientHeight} ${x} ${y}`;
   }
 
-  /** A short message over the map. It goes away by itself. */
-  say(text: string, action?: HTMLElement): void {
-    this.over.querySelector('.say')?.remove();
+  /** A short message over the map. It goes away by itself, unless it offers something to press. */
+  say(text: string, ...actions: (HTMLElement | false)[]): void {
+    this.message?.remove();
     clearTimeout(this.sayTimer);
     if (!text) return;
-    const box = el('p', { class: 'say', role: 'status' }, text, action);
-    this.over.append(box);
-    this.sayTimer = window.setTimeout(() => box.remove(), 6000);
+    const box = el('div', { class: 'say', role: 'status' }, el('span', {}, text), ...actions);
+    this.message = box;
+    // A small map has no room beside the arrows, so it goes in the panel.
+    const answers = this.root.querySelector('.answers');
+    if (answers && this.over.clientHeight < SMALL_MAP) answers.append(box);
+    else this.over.append(box);
+    if (actions.length === 0) this.sayTimer = window.setTimeout(() => box.remove(), 6000);
   }
 }

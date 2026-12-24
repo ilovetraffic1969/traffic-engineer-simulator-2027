@@ -24,6 +24,11 @@
   --star: #d99a14;
   --tip: #fbe7a8;
   --tip-ink: #2a2416;
+  --chip: #f6f3e9;
+  --chip-ink: #6d7268;
+  --chip-edge: #6d7268;
+  --chip-go: #6ff0a6;
+  --chip-go-ink: #0f3d2a;
 
   /* Map */
   --ground: #d9dcc3;

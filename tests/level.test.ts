@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { applyDesign, costOf, defaultLights, isUsable, phaseProblems, startingDesign, type Design } from '../src/game/design';
+import { applyDesign, costOf, FIRST_GREEN, isUsable, phaseProblems, startingDesign, type Design } from '../src/game/design';
 import { parseLevel, type Level } from '../src/game/level';
 import { roadNames } from '../src/game/names';
 import { flowDelay, playLevel } from '../src/game/scoring';
 import { levelFiles } from '../src/levels';
 import { LayoutError } from '../src/road/layout';
 import { buildNetwork } from '../src/road/network';
+import { defaultPhases } from '../src/road/signals';
 
 const levels: [string, Level][] = levelFiles.map((data) => {
   const level = parseLevel(data);
@@ -15,7 +16,7 @@ const level = levels.find(([, l]) => l.number === 2)![1];
 const junction = buildNetwork(level.layout).junctions[0]!;
 const signs = (...stops: string[]): Design => ({ center: { kind: 'stop-signs', stops } });
 const lights = (...seconds: number[]): Design => {
-  const { phases } = defaultLights(junction);
+  const phases = defaultPhases(junction, FIRST_GREEN);
   seconds.forEach((s, i) => (phases[i]!.seconds = s));
   return { center: { kind: 'lights', phases } };
 };
@@ -97,12 +98,12 @@ describe('designs', () => {
     expect(costOf(level, three)).toBe(costs.lights + costs.extraPhase);
   });
 
-  it('explains phases that cannot be used', () => {
+  it('explains lights that cannot be used', () => {
     const name = roadNames(buildNetwork(level.layout));
-    const { phases } = defaultLights(junction);
+    const phases = defaultPhases(junction, FIRST_GREEN);
     expect(phaseProblems(junction, phases, name)).toEqual([]);
     const [a, b] = phases as [(typeof phases)[0], (typeof phases)[0]];
-    expect(phaseProblems(junction, [a, { ...b, go: [] }], name).join()).toMatch(/Phase 2 does not let anyone go.*Elm St \(\w+\) never gets a green/);
+    expect(phaseProblems(junction, [a, { ...b, go: [] }], name).join()).toMatch(/One green does not let anyone go.*Elm St \(\w+\) never gets a green/);
     expect(phaseProblems(junction, [{ ...a, go: [...a.go, ...b.go] }, b], name).join()).toMatch(/across each other/);
   });
 

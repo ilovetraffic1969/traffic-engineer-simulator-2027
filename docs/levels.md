@@ -8,7 +8,7 @@ has a mistake, the game shows what is wrong when it opens.
 | `title`, `story`, `rules` | The words in the brief |
 | `tools` | What the player may use: `"stop-signs"`, `"lights"` |
 | `runSeconds` | Length of a run |
-| `budget`, `costs` | In dollars. `lights` includes two phases, and `extraPhase` is each one after that |
+| `budget`, `costs` | In dollars. `lights` includes two greens (called phases in the code), and `extraPhase` is each one after that |
 | `goals.first` | Which goal earns the first star, `"flow"` or `"safety"`. The other adds the second. Every star needs the design to be within budget |
 | `goals.delay` | Average seconds lost per car, for the flow star |
 | `goals.roadDelay` | The same for the worst single road, also for the flow star, so a side street cannot be forgotten |
@@ -35,4 +35,4 @@ that level. Leave it out for a level with no tips.
 |---|---|
 | `say` | The words |
 | `show` | What to point at: a road's `id`, `"junction"`, `"timing"` or `"open"` (the rush hour button) |
-| `until` | What moves it on: `"stop:"` and a road's `id`, `"lights"`, or `"timing"` (phases with unequal times). Without it there is a Next button |
+| `until` | What moves it on: `"stop:"` and a road's `id`, `"lights"`, or `"timing"` (greens with unequal times). Without it there is a Next button |

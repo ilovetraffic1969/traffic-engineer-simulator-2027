@@ -5,6 +5,7 @@ import { Simulation } from '../sim/simulation';
 import { MapView } from '../view/map-view';
 import { button, choices, el, toggle } from './dom';
 import { everyFrame, Player } from './player';
+import { zoomButtons } from './zoom';
 
 const BUSY = 2.5;
 
@@ -46,6 +47,7 @@ export function testTrack(root: HTMLElement, leave: () => void): () => void {
     ),
   );
   const view = new MapView(canvas);
+  canvas.after(zoomButtons(view));
   view.onTap = (hit) => {
     const leg = hit?.leg;
     selected = leg === selected ? undefined : leg;
