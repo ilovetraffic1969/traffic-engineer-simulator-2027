@@ -124,6 +124,17 @@ describe('cars at lights', () => {
 });
 
 describe('changing a junction in live traffic', () => {
+  it('does not call it gridlock while the player holds a green', () => {
+    const layout = layouts.find(([n]) => /four/i.test(n))![1];
+    const network = buildNetwork(layout);
+    const j = network.junctions[0]!;
+    applyLive(network, { [j.id]: { kind: 'lights', phases: defaultPhases(j, 15) } }, 0);
+    (j.lights as LiveSignals).hold(0, 0);
+    const sim = new Simulation(network, { maxWaiting: 3 });
+    sim.advance(400 / STEP_SECONDS);
+    expect(sim.status).toBe('running');
+  });
+
   it('survives any order of signs, lights and holds', () => {
     const layout = layouts.find(([n]) => /four/i.test(n))![1];
     const network = buildNetwork(layout);

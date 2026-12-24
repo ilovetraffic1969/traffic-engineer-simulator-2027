@@ -1,6 +1,7 @@
 import type { Junction, Lane, Network, Segment } from '../road/network';
 import { LayoutError } from '../road/layout';
 import { findRoutes, type Route } from '../road/routes';
+import { LiveSignals } from '../road/signals';
 import { CAR_LENGTH, leftInSegment, segmentOf, type Car } from './car';
 import { isClear, JunctionRules, yieldingSpeed } from './junction-rules';
 import { ACCELERATION, approachSpeed, follow, HARDEST_BRAKING, HEADWAY, STANDING_GAP } from './motion';
@@ -114,6 +115,10 @@ export class Simulation {
     // Everyone decides from the same moment, and only then does anyone move.
     for (const car of this.cars) car.acceleration = this.decide(car);
     for (const car of this.cars) this.move(car);
+    // Waiting at a light the player is holding is nobody's gridlock.
+    if (this.network.junctions.some((j) => j.lights instanceof LiveSignals && j.lights.held !== undefined)) {
+      for (const car of this.cars) if (car.movedAt < this.step) car.movedAt++;
+    }
     this.removeFinished();
     const longAgo = this.step - GRIDLOCK_SECONDS / STEP_SECONDS;
     if (this.cars.some((car) => car.movedAt < longAgo)) this.status = 'gridlock';

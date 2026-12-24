@@ -11,7 +11,7 @@ export interface Turn {
   angle: number;
 }
 
-export const isLeft = (c: { turn: number }): boolean => c.turn < 0 && !goesStraight(c as Connector);
+export const isLeft = (c: { turn: number }): boolean => c.turn < 0 && !goesStraight(c);
 
 /** Every way out from a road, from the far left turn to the far right. */
 export function turnsFrom(leg: Leg, junction: Junction): Turn[] {

@@ -20,7 +20,7 @@ export type Light = 'green' | 'yellow' | 'red';
 export const movementId = (fromRoad: string, toRoad: string): string => `${fromRoad}>${toRoad}`;
 export const movementOf = (c: Connector): string => movementId(c.from.road.id, c.to.road.id);
 
-export const goesStraight = (c: Connector): boolean => Math.abs(c.turn) <= STRAIGHT_ON;
+export const goesStraight = (c: { turn: number }): boolean => Math.abs(c.turn) <= STRAIGHT_ON;
 
 /** Do these two roads face each other across the junction? */
 function face(junction: Junction, roadA: string, roadB: string): boolean {

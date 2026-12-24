@@ -110,8 +110,8 @@ export function levelScreen(root: HTMLElement, level: Level, leave: () => void, 
       cost.replaceChildren(el('strong', { class: over ? 'bad' : '' }, money(spent)), ` of ${money(level.budget)}`);
       const list = builder?.problems() ?? [];
       open.disabled = list.length > 0;
-      if (over) list.push(`This is ${money(spent - level.budget)} over budget, so it cannot earn a star.`);
-      problems.replaceChildren(...list.slice(0, 2).map((t) => el('li', {}, t)));
+      if (over) list.unshift(`This is ${money(spent - level.budget)} over budget, so it cannot earn a star.`);
+      problems.replaceChildren(...[...new Set(list)].slice(0, 2).map((t) => el('li', {}, t)));
       saveDesign(level.id, state.design);
       coach?.update();
     };

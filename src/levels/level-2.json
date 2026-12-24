@@ -36,9 +36,9 @@
     { "say": "Everyone has to stop here, even with nobody coming. Tap the middle of the junction, put in traffic lights, and pick the first plan.", "show": "junction", "until": "lights" },
     { "say": "The bar below is one full turn of the lights. Each part is one green. Watch which road backs up." },
     { "say": "Equal time, but Grand Ave has far more cars. Drag the black handle in the bar to share the time out better.", "show": "timing", "until": "timing" },
-    { "say": "To choose who goes, tap a part of the bar. The lights wait there, and arrows show every way to go. The numbers are cars waiting. Tap an arrow to let it go, or to stop it." },
+    { "say": "To choose who goes, tap a part of the bar. The lights wait there, and arrows show every way to go. The numbers are cars waiting. Tap an arrow to let it go, or to stop it. A pencil can draw the way instead." },
     { "say": "How to decide: let the busiest arrows go together. A crossed-out arrow would crash into someone who is going now, so it needs a different green." },
-    { "say": "When the queues stay short, open it for rush hour. If they don't, try shorter greens: tap a part of the bar to set its exact time.", "show": "open" }
+    { "say": "When the queues stay short, open it for rush hour. Shorter greens can work even better: tap a part of the bar to set its exact time.", "show": "open" }
   ],
   "layout": {
     "id": "level-2",

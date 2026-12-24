@@ -35,4 +35,4 @@ that level. Leave it out for a level with no tips.
 |---|---|
 | `say` | The words |
 | `show` | What to point at: a road's `id`, `"junction"`, `"timing"` or `"open"` (the rush hour button) |
-| `until` | What moves it on: `"stop:"` and a road's `id`, `"lights"`, or `"timing"` (greens with unequal times). Without it there is a Next button |
+| `until` | What moves it on: `"stop:"` and a road's `id`, `"lights"`, or `"timing"` (one green longer than all the others). Without it there is a Next button |

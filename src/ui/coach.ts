@@ -5,7 +5,12 @@ import { button, el } from './dom';
 function isDone(task: Task, design: Design): boolean {
   const controls = Object.values(design);
   if (task === 'lights') return controls.some((c) => c.kind === 'lights');
-  if (task === 'timing') return controls.some((c) => c.kind === 'lights' && new Set(c.phases.map((p) => p.seconds)).size > 1);
+  if (task === 'timing') {
+    return controls.some((c) => {
+      const [most = 0, next = 0] = c.kind === 'lights' ? c.phases.map((p) => p.seconds).sort((a, b) => b - a) : [];
+      return most > next;
+    });
+  }
   return controls.some((c) => c.kind === 'stop-signs' && c.stops.includes(task.slice(5)));
 }
 

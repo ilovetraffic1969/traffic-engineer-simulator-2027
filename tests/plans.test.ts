@@ -66,6 +66,7 @@ describe('naming and explaining a green', () => {
     `);
     expect(phaseName(junction, [], name)).toBe('Nobody yet');
     expect(phaseName(junction, EW, name)).toBe('Grand Ave, no left turns');
+    expect(phaseName(junction, ['elm-south>grand-east'], name)).toBe('Elm St (south), right turns');
   });
 
   it('knows which turns wait for a gap', () => {
@@ -92,7 +93,9 @@ describe('zooming', () => {
     const far = new Camera(network, 800, 600, undefined, { scale: 0.001, middle: { x: 1e6, y: -1e6 } });
     expect(far.scale).toBe(far.whole);
     const at = far.toWorld(400, 300);
-    expect(Math.hypot(at.x, at.y)).toBeLessThan(300);
+    const all = new Camera(network, 800, 600).toWorld(400, 300);
+    expect(at.x).toBeCloseTo(all.x);
+    expect(at.y).toBeCloseTo(all.y);
   });
 
   it('turns screen places into map places and back', () => {

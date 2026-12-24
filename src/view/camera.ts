@@ -41,8 +41,11 @@ export class Camera {
     this.whole = all;
     if (look) {
       const limit = (n: number, low: number, high: number): number => Math.min(high, Math.max(low, n));
+      // Never look past the edge of the map. If all of it fits, center it.
+      const within = (n: number, low: number, high: number, seen: number): number =>
+        seen >= high - low ? (low + high) / 2 : limit(n, low + seen / 2, high - seen / 2);
       this.scale = limit(look.scale, all, CLOSEST);
-      this.middle = vec(limit(look.middle.x, left, right), limit(look.middle.y, top, bottom));
+      this.middle = vec(within(look.middle.x, left, right, width / this.scale), within(look.middle.y, top, bottom, height / this.scale));
       return;
     }
     // If everything fits anyway, center everything.

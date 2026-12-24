@@ -1,7 +1,7 @@
 import type { Junction, Leg } from '../road/network';
 import { along, fromBearing, rightOf } from '../road/vec';
 import { givingWay, turnsFrom, wouldHit, type Turn } from '../road/turns';
-import type { MapView } from '../view/map-view';
+import type { Hit, MapView } from '../view/map-view';
 import { arrow, el } from './dom';
 
 /** Size of an arrow and the space it takes up, in points. */
@@ -56,6 +56,12 @@ export class TurnChips {
       chip.setAttribute('aria-pressed', String(on));
       chip.setAttribute('aria-label', `${this.name(turn.from.road.id)} to ${this.name(turn.to)}: ${MEANING[state]}`);
     }
+  }
+
+  /** The road an arrow belongs to. */
+  hitOf(element: Element): Hit | undefined {
+    const row = this.rows.find((r) => r.chips.some(({ chip }) => chip.contains(element)));
+    return row && { junction: this.junction, leg: row.leg };
   }
 
   counts(waiting: ReadonlyMap<string, number>): void {

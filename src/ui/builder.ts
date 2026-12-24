@@ -45,6 +45,8 @@ export class Builder {
   private chips: { junction: Junction; turns: TurnChips } | undefined;
   private cancelDrag: (() => void) | undefined;
   private timeline: Timeline | undefined;
+  /** The turn the player is being asked about, because it would crash. */
+  private question: string | undefined;
   private message: HTMLElement | undefined;
   private sayTimer = 0;
 
@@ -218,7 +220,7 @@ export class Builder {
     const { junction: j, leg } = hit;
     if (this.control(j).kind === 'lights') {
       if (this.held(j) === undefined) this.hold(j, j.lights!.at(this.now).phase);
-      else this.say('Tap an arrow to let those cars go, or to stop them.');
+      else if (!this.question) this.say('Tap an arrow to let those cars go, or to stop them.');
     } else if (this.menu && this.menu.hit.leg === leg) this.closeMenu();
     else this.openMenu(hit);
   }
@@ -236,11 +238,15 @@ export class Builder {
     const phase = (this.control(j) as Lights).phases[this.held(j)!]!;
     this.say('');
     if (phase.go.includes(id)) return this.setGo(phase, phase.go.filter((m) => m !== id));
-    const blocking = wouldHit(j, id, phase.go);
-    if (blocking.length === 0) return this.setGo(phase, [...phase.go, id]);
+    if (wouldHit(j, id, phase.go).length > 0) this.ask(j, id);
+    else this.setGo(phase, [...phase.go, id]);
+  }
 
-    // Show the crash, and offer both ways out of it.
+  /** Shows the crash, and offers both ways out of it. */
+  private ask(j: Junction, id: string): void {
     const { phases } = this.control(j) as Lights;
+    const phase = phases[this.held(j)!]!;
+    const blocking = wouldHit(j, id, phase.go);
     const paths = (ids: string[]): Connector[] => j.connectors.filter((c) => ids.includes(movementOf(c)));
     const roads = roadsIn(j, blocking.map((m) => m.split('>')[0]!), this.name);
     this.say(
@@ -249,6 +255,7 @@ export class Builder {
       phases.length < MAX_PHASES && button(`Give them their own green, ${this.phasePrice(phases.length)}`, () => this.addPhase(j, [id])),
       button('Never mind', () => (this.say(''), this.render()), { class: 'plain' }),
     );
+    this.question = id;
     this.showGreen(j, blocking);
     this.view.flow = { go: paths(phase.go.filter((m) => !blocking.includes(m))), clash: paths([id, ...blocking]) };
   }
@@ -274,7 +281,9 @@ export class Builder {
     if (this.held(j) === undefined) return;
     const id = movementId(from.road.id, to.road.id);
     if (!allTurns(j).some((t) => t.id === id)) return this.say('Cars cannot make that turn here.');
-    this.toggleTurn(j, id);
+    const { go } = (this.control(j) as Lights).phases[this.held(j)!]!;
+    if (go.includes(id)) this.say('Those cars already go. Tap their arrow to stop them.');
+    else this.toggleTurn(j, id);
   }
 
   /** Puts the arrows on the map and shows the paths, while the lights are held. */
@@ -293,7 +302,7 @@ export class Builder {
       const turns = new TurnChips(j, this.view, this.name, (turn: Turn) => {
         if (!this.view.justDragged) this.toggleTurn(j, turn.id);
       });
-      this.view.shareFingers(turns.root);
+      this.view.shareFingers(turns.root, (e) => turns.hitOf(e));
       this.chips = { junction: j, turns };
       this.over.prepend(turns.root);
     }
@@ -327,6 +336,7 @@ export class Builder {
     );
     if (this.menu) this.fillMenu();
     this.showGreen(j);
+    if (this.question) this.ask(j, this.question);
     if (keep && key) [...keep.querySelectorAll<HTMLElement>('[data-key]')].find((e) => e.dataset.key === key)?.focus({ preventScroll: true });
   }
 
@@ -546,6 +556,7 @@ export class Builder {
 
   /** A short message over the map. It goes away by itself, unless it offers something to press. */
   say(text: string, ...actions: (HTMLElement | false)[]): void {
+    this.question = undefined;
     this.message?.remove();
     clearTimeout(this.sayTimer);
     if (!text) return;

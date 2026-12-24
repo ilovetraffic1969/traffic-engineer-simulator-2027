@@ -1,7 +1,7 @@
 import { MAX_PHASES } from '../road/layout';
 import type { Junction } from '../road/network';
-import { clashes, defaultPhases, movementOf, type Phase } from '../road/signals';
-import { allTurns, isLeft, turnsFrom } from '../road/turns';
+import { clashes, defaultPhases, goesStraight, movementOf, type Phase } from '../road/signals';
+import { allTurns, isLeft, turnsFrom, type Turn } from '../road/turns';
 
 /** A ready-made way to share out the greens, for the player to start from. */
 export interface LightPlan {
@@ -18,7 +18,7 @@ const ALONE_SECONDS = 20;
 export function lightPlans(junction: Junction, seconds: number): LightPlan[] {
   const together = defaultPhases(junction, seconds);
   const alone = junction.legs.map((leg) => ({ seconds: ALONE_SECONDS, go: turnsFrom(leg, junction).map((t) => t.id) })).filter((p) => p.go.length > 0);
-  const oneAtATime = { title: 'One road at a time', about: 'Nobody ever crosses anybody. Very safe, but everyone waits for everyone else.', phases: alone };
+  const oneAtATime = { title: 'One road at a time', about: 'Nobody ever crosses anybody. Very safe, but everyone waits for everyone else, so it only suits quiet junctions.', phases: alone };
   // Where no roads face each other, taking turns is the only simple plan.
   if (together.length === alone.length) return [{ ...oneAtATime, phases: together }];
 
@@ -34,7 +34,7 @@ export function lightPlans(junction: Junction, seconds: number): LightPlan[] {
   if (main && first.length > 0 && clashes(junction, first).length === 0) {
     plans.push({
       title: 'Left turns first',
-      about: 'The bigger road gets a short green just for its left turns. Good when cars waiting to turn left hold up everyone behind them.',
+      about: 'The bigger road gets a short green just for its left turns. Good when cars waiting to turn left hold up everyone behind them. It takes time away from the others.',
       phases: together.flatMap((p) => (p === main ? [{ seconds: LEFTS_SECONDS, go: [...first] }, p] : [p])),
     });
   }
@@ -69,7 +69,9 @@ export function phaseName(junction: Junction, go: readonly string[], name: (road
   const lefts = new Set(junction.connectors.filter(isLeft).map(movementOf));
   const on = main.flatMap((r) => r.on);
   const all = main.flatMap((r) => r.turns);
-  const only = on.every((t) => lefts.has(t.id)) ? ', left turns' : on.every((t) => !lefts.has(t.id)) && all.some((t) => lefts.has(t.id)) ? ', no left turns' : '';
+  const left = (t: Turn): boolean => lefts.has(t.id);
+  const right = (t: Turn): boolean => t.angle > 0 && !goesStraight({ turn: t.angle });
+  const only = on.every(left) ? ', left turns' : on.every(right) && !all.every(right) ? ', right turns' : !on.some(left) && all.some(left) ? ', no left turns' : '';
   return names.slice(0, 2).join(' and ') + (names.length > 2 ? ' and more' : '') + only;
 }
 

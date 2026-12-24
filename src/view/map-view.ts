@@ -30,7 +30,7 @@ const TAP_SLOP = 12;
 /** The map on screen. It draws, and reports taps and strokes, and decides nothing else. */
 export class MapView {
   onTap: ((hit: Hit | undefined) => void) | undefined;
-  /** A line drawn from one road to another. Without this, strokes do nothing. */
+  /** A line drawn with a pencil from one road to another. Without this, a pencil moves the map like a finger does. */
   onStroke: ((from: Leg, to: Leg, junction: Junction) => void) | undefined;
   /** Paths to show cars flowing along, for a green that is being edited. */
   flow: { go: readonly Connector[]; clash: readonly Connector[] } | undefined;
@@ -51,6 +51,8 @@ export class MapView {
   private look: Look | undefined;
   /** Fingers on the map, and the spot of the map each one is holding. */
   private readonly fingers = new Map<number, Vec>();
+  /** Something lying on top of the map, and which road each part of it stands for. */
+  private cover: { root: HTMLElement; hitOf: (e: Element) => Hit | undefined } | undefined;
   private draggedAt = -Infinity;
   private grabbed: { ids: number[]; spots: Vec[] } | undefined;
   private stroke: { id: number; points: Vec[]; from: Hit | undefined; to: Hit | undefined; moved: boolean } | undefined;
@@ -132,6 +134,9 @@ export class MapView {
 
   /** What is at this point of the page? */
   hitAt(clientX: number, clientY: number): Hit | undefined {
+    const element = this.cover?.root.isConnected ? document.elementFromPoint(clientX, clientY) : null;
+    const covered = element && this.cover!.hitOf(element);
+    if (covered) return covered;
     const box = this.canvas.getBoundingClientRect();
     const [x, y] = [clientX - box.left, clientY - box.top];
     if (!this.network || !this.camera || x < 0 || y < 0 || x > box.width || y > box.height) return undefined;
@@ -195,7 +200,8 @@ export class MapView {
   }
 
   /** Lets drags, pinches and the mouse wheel work over something lying on top of the map. */
-  shareFingers(cover: HTMLElement): void {
+  shareFingers(cover: HTMLElement, hitOf: (e: Element) => Hit | undefined): void {
+    this.cover = { root: cover, hitOf };
     cover.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse') this.touch(e);
     });
@@ -223,7 +229,7 @@ export class MapView {
     if (stroke?.id !== e.pointerId) return;
     const p = this.point(e);
     if (distance(p, stroke.points[0]!) * this.camera!.scale > TAP_SLOP) stroke.moved = true;
-    if (stroke.moved && !(this.onStroke && stroke.from?.leg)) {
+    if (stroke.moved && !(this.onStroke && stroke.from?.leg && e.pointerType === 'pen')) {
       // Not drawing, so one finger moves the map.
       this.stroke = undefined;
       this.grabbed = { ids: [stroke.id], spots: [stroke.points[0]!] };
